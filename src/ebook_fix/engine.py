@@ -14,6 +14,7 @@ from ebook_fix.validation import validate_epub
 from ebook_fix.container_repair import attempt_repair
 from ebook_fix.analyzer import EPUBAnalyzer
 from ebook_fix.analysis_store import AnalysisStore
+from ebook_fix.garbled_text import garbled_text_for
 from ebook_fix.dirty_check import DirtyTracker
 from metadata import review
 from metadata import calibre_write
@@ -1475,6 +1476,23 @@ class Engine:
                                         f"      - {c['href']}: {c['wrong']!r} may be {c['name']!r} "
                                         f"({c['why']}): ...{c['context']}..."
                                     )
+
+            # Text a bad scan turned into nonsense. Listed so a person can
+            # fix it by hand; nothing is counted as an issue or changed.
+            garbled = garbled_text_for(book)
+            self.log("\n[Possible Garbled Text -- Manual Review]")
+            if not garbled:
+                self.log("  None found.")
+            else:
+                self.log(
+                    f"  • Stretches of text that look like scan nonsense: {len(garbled)} "
+                    f"-- not changed, check by hand"
+                )
+                if details:
+                    for g in garbled:
+                        where = f"{g['label']} ({g['href']})" if g["label"] else g["href"]
+                        self.log(f"    - {where}: {'; '.join(g['reasons'])}")
+                        self.log(f"        \"{g['text']}\"")
 
             self.log("")
 

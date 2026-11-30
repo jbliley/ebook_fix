@@ -70,6 +70,7 @@ from ebook_fix.writer import EPUBWriter
 from ebook_fix.apostrophes import analyze_book_possessives, apply_possessive_resolutions
 from ebook_fix.color import analyze_book_color
 from ebook_fix.fonts import analyze_book_font_usage
+from ebook_fix.garbled_text import garbled_text_for
 from ebook_fix.frontmatter import analyze_book_frontmatter, MatterLabel, FRONT_ZONE, BACK_ZONE
 from ebook_fix import cover as cover_module
 from ebook_fix import isbn_lookup
@@ -901,6 +902,14 @@ def _name_review_groups(book):
         return []
 
 
+def _garbled_review_items(book):
+    """Stretches of text that look like nonsense (a damaged chapter opening, a
+    run of loose quote marks), for the Review tab. Nothing here can be ticked
+    or changed: it only tells the person where to look. Never breaks the
+    Review tab or the Overview."""
+    return garbled_text_for(book)
+
+
 def _frontmatter_review_groups(book):
     """Every front/back-matter page whose classification wasn't
     confident enough to trust unattended -- confidence "medium" or
@@ -1220,6 +1229,7 @@ def _review_summary(book) -> dict:
     structure += len(_frontmatter_review_groups(book))
     text = sum(len(g["candidates"]) for g in _possessive_groups(book))
     text += len(_name_review_groups(book))
+    text += len(_garbled_review_items(book))
     styling = sum(len(g["findings"]) for g in _color_review_groups(book))
     styling += sum(len(g["findings"]) for g in _font_review_groups(book))
     counts = {"structure": structure, "text": text, "styling": styling}
@@ -1773,6 +1783,7 @@ def book_review(session_id):
     color_groups = _color_review_groups(book)
     font_groups = _font_review_groups(book)
     name_groups = _name_review_groups(book)
+    garbled_items = _garbled_review_items(book)
     frontmatter_items = _frontmatter_review_groups(book)
 
     _review_index_path(session_dir).write_text(
@@ -1832,6 +1843,8 @@ def book_review(session_id):
         has_font_findings=bool(font_groups),
         name_groups=name_groups,
         has_name_candidates=bool(name_groups),
+        garbled_items=garbled_items,
+        has_garbled_items=bool(garbled_items),
         frontmatter_items=frontmatter_items,
         has_frontmatter_items=bool(frontmatter_items),
         frontmatter_label_groups=FRONTMATTER_LABEL_GROUPS,
@@ -1905,6 +1918,7 @@ def save_review(session_id):
     color_groups = _color_review_groups(book)
     font_groups = _font_review_groups(book)
     name_groups = _name_review_groups(book)
+    garbled_items = _garbled_review_items(book)
     frontmatter_items = _frontmatter_review_groups(book)
 
     accepted_ids = set(request.form.getlist("accept"))
@@ -1988,6 +2002,8 @@ def save_review(session_id):
         has_font_findings=bool(font_groups),
         name_groups=name_groups,
         has_name_candidates=bool(name_groups),
+        garbled_items=garbled_items,
+        has_garbled_items=bool(garbled_items),
         frontmatter_items=frontmatter_items,
         has_frontmatter_items=bool(frontmatter_items),
         frontmatter_label_groups=FRONTMATTER_LABEL_GROUPS,

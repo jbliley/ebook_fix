@@ -10,7 +10,7 @@
 </div>
 <div id="review-split-note" style="display:none;"></div>
 
-{% if not has_candidates and not has_possessive_candidates and not has_color_findings and not has_font_findings and not has_name_candidates and not has_frontmatter_items %}
+{% if not has_candidates and not has_possessive_candidates and not has_color_findings and not has_font_findings and not has_name_candidates and not has_garbled_items and not has_frontmatter_items %}
 <p class="empty-state">Nothing here needs review right now.</p>
 {% else %}
 <form method="post" id="review-form" action="{{ url_for('save_review', session_id=session_id) }}">
@@ -189,6 +189,29 @@
         </label>
         <div class="review-notes">&ldquo;{{ item.name }}&rdquo; appears {{ item.name_count }} times in the book. {{ item.why }}</div>
         {% for ctx in item.contexts %}<div class="review-preview">&ldquo;{{ ctx }}&rdquo;</div>{% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <h2>Possible Garbled Text</h2>
+  {% if not has_garbled_items %}
+  <p class="empty-state">No text looks like scan nonsense &mdash; nothing here needs review.</p>
+  {% else %}
+  <p class="details-toggle">
+    Text that looks damaged by a bad scan, such as stray quote marks, broken words or a chapter
+    that starts mid-word. These cannot be fixed automatically, so nothing here is changed by Fix
+    This Book. Use the page and excerpt to find each one in the book and correct it by hand.
+  </p>
+  <div class="review-group">
+    {% for item in garbled_items %}
+    <div class="review-item">
+      <div>
+        <span class="item-title">{% if item.label %}{{ item.label }} &mdash; {% endif %}{{ item.href }}</span>
+        <span class="confidence-tag confidence-needs-review">check by hand</span>
+        <div class="review-preview">&ldquo;{{ item.text }}&rdquo;</div>
+        <div class="review-notes"><ul>{% for reason in item.reasons %}<li>{{ reason }}</li>{% endfor %}</ul></div>
       </div>
     </div>
     {% endfor %}
