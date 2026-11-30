@@ -24,6 +24,16 @@ Verse or quoted letters that open a chapter in italics with a closing mark
 only at the end of a later paragraph are not touched, because the closing
 quote must be in the first paragraph itself. Skipped on fixed-layout books.
 A second run finds nothing left to fix.
+
+Straight quotes (added 2026-11-30, from "Die Trying", where chapters 35 and 38
+open with `I REFUSE TO BELIEVE IT," GENERAL GARBER SAID.`): in a book that
+writes dialogue with straight quotes (at least 20 of them and fewer than 10
+curly pairs), the first paragraph after a chapter heading is fixed when it
+starts with a letter and its first quote mark is a closing one: it comes right
+after . ? ! , or a dash or ellipsis and is followed by a space or the end of
+the paragraph (an opening quote follows a space or the start). A straight " is
+inserted at the very start. Text before the closing quote may still be missing
+words (chapter 12 of the same book lost "WHAT THE"); only the quote is added.
 """
 from __future__ import annotations
 
@@ -31,6 +41,7 @@ from ebook_fix.config import OpeningQuoteConfig
 from ebook_fix.report import Report
 
 MIN_CURLY = 10
+MIN_STRAIGHT = 20
 MARKER_ATTR = "data-ebookfix-chapter"
 _HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 _BEFORE_CLOSE = set(".?!,…—–-")
@@ -53,7 +64,7 @@ def _text(el) -> str:
 def _is_gap(el) -> bool:
     if "ebookfix-header-gap" in (el.get("class") or ""):
         return True
-    return _local(el) in ("p", "div") and not _text(el).replace(_NBSP, "").strip() and len(el) == 0
+    return _local(el) in ("p", "div", "a", "span") and not _text(el).replace(_NBSP, "").strip() and len(el) == 0
 
 
 def _first_paragraphs(root):
@@ -70,10 +81,16 @@ def _first_paragraphs(root):
             yield nxt
 
 
-def _needs_quote(p) -> bool:
+def _needs_quote(p, style: str = "curly") -> bool:
     text = _text(p).replace(_NBSP, " ").strip()
     if not text or not text[0].isalpha():
         return False
+    if style == "straight":
+        index = text.find('"')
+        if index < 1 or any(c in text[:index] for c in "“”"):
+            return False
+        after = text[index + 1] if index + 1 < len(text) else " "
+        return text[index - 1] in _BEFORE_CLOSE and after.isspace()
     if text.count("”") != 1 or any(c in text for c in "“‘\""):
         return False
     end = text.rstrip()
@@ -82,16 +99,16 @@ def _needs_quote(p) -> bool:
     return end[-2] in _BEFORE_CLOSE
 
 
-def _insert_quote(p) -> None:
+def _insert_quote(p, mark: str = "“") -> None:
     for el in p.iter():
         if el.text and el.text.strip():
             lead = len(el.text) - len(el.text.lstrip())
-            el.text = el.text[:lead] + "“" + el.text[lead:]
+            el.text = el.text[:lead] + mark + el.text[lead:]
             return
 
 
-def _curly_counts(book):
-    opens = closes = 0
+def _quote_counts(book):
+    opens = closes = straight = 0
     for chapter in book.chapters:
         doc = chapter.document
         if doc is None:
@@ -99,22 +116,35 @@ def _curly_counts(book):
         text = "".join(_root(doc).itertext())
         opens += text.count("“")
         closes += text.count("”")
-    return opens, closes
+        straight += text.count('"')
+    return opens, closes, straight
+
+
+def _book_style(book):
+    """("curly", "“"), ("straight", '"') or None for a book that uses neither
+    often enough to be sure."""
+    opens, closes, straight = _quote_counts(book)
+    if opens >= MIN_CURLY and closes >= MIN_CURLY:
+        return "curly", "“"
+    if straight >= MIN_STRAIGHT and opens < MIN_CURLY and closes < MIN_CURLY:
+        return "straight", '"'
+    return None
 
 
 def find_missing_quotes(book):
-    """[(chapter, paragraph)] for each chapter opener missing its quote."""
-    opens, closes = _curly_counts(book)
-    if opens < MIN_CURLY or closes < MIN_CURLY:
+    """[(chapter, paragraph, mark)] for each chapter opener missing its quote."""
+    style = _book_style(book)
+    if style is None:
         return []
+    kind, mark = style
     found = []
     for chapter in book.chapters:
         doc = chapter.document
         if doc is None:
             continue
         for p in _first_paragraphs(_root(doc)):
-            if _needs_quote(p):
-                found.append((chapter, p))
+            if _needs_quote(p, kind):
+                found.append((chapter, p, mark))
     return found
 
 
@@ -128,10 +158,10 @@ class OpeningQuoteRepair:
         report = Report(self.name)
         if not self.config.enabled:
             return report
-        for chapter, p in find_missing_quotes(book):
+        for chapter, p, mark in find_missing_quotes(book):
             snippet = _text(p).strip()[:40]
             report.add(chapter.href, "Chapter opens without its opening quote",
-                       f"“ will be added at the start of: {snippet}")
+                       f"{mark} will be added at the start of: {snippet}")
         return report
 
     def repair(self, book, analysis=None) -> Report:
@@ -139,14 +169,14 @@ class OpeningQuoteRepair:
         if not self.config.enabled:
             return report
         found = find_missing_quotes(book)
-        for chapter, p in found:
+        for chapter, p, mark in found:
             before = _text(p)
-            _insert_quote(p)
-            if "".join(_text(p).split()) != "".join(("“" + before).split()):
+            _insert_quote(p, mark)
+            if "".join(_text(p).split()) != "".join((mark + before).split()):
                 raise RuntimeError("Opening Quotes changed more than the one quote mark")
             chapter.modified = True
             report.add(chapter.href, "Opening quote restored",
-                       f"Added the missing “ at the start of: {_text(p).strip()[:40]}")
+                       f"Added the missing {mark} at the start of: {_text(p).strip()[:40]}")
         if found and hasattr(book, "mark_modified"):
             book.mark_modified()
         return report
