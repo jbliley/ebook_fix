@@ -70,7 +70,7 @@ from ebook_fix.writer import EPUBWriter
 from ebook_fix.apostrophes import analyze_book_possessives, apply_possessive_resolutions
 from ebook_fix.color import analyze_book_color
 from ebook_fix.fonts import analyze_book_font_usage
-from ebook_fix.garbled_text import garbled_text_for
+from ebook_fix.garbled_text import apply_garbled_edits, garbled_text_for
 from ebook_fix.frontmatter import analyze_book_frontmatter, MatterLabel, FRONT_ZONE, BACK_ZONE
 from ebook_fix import cover as cover_module
 from ebook_fix import isbn_lookup
@@ -910,6 +910,38 @@ def _garbled_review_items(book):
     return garbled_text_for(book)
 
 
+def _garbled_edits_from_form(form, garbled_items):
+    """The corrections typed into the Garbled Text boxes on the Review tab, as
+    {"orig": [...], "new": [...]} per changed paragraph. The original text
+    comes from the book, never from the form, and a box left as it was adds
+    nothing."""
+    edits = []
+    for item in garbled_items:
+        for para in item.get("paras", []):
+            orig = [seg["text"] for seg in para["segments"]]
+            new = []
+            for n, old in enumerate(orig):
+                value = form.get(f"g_{para['id']}_{n}")
+                if value is None:
+                    new.append(old)
+                    continue
+                value = "".join(" " if c in "\r\n\t" else c for c in value if c >= " " or c in "\r\n\t")
+                new.append(value)
+            if new != orig:
+                edits.append({"orig": orig, "new": new})
+    return edits
+
+
+def _show_garbled_edits(garbled_items, staged_edits):
+    """Fill each Garbled Text box with the correction saved earlier, if any."""
+    saved = {json.dumps(e["orig"]): e["new"] for e in staged_edits or []}
+    for item in garbled_items:
+        for para in item.get("paras", []):
+            new = saved.get(json.dumps([seg["text"] for seg in para["segments"]]))
+            for n, seg in enumerate(para["segments"]):
+                seg["value"] = new[n] if new and n < len(new) else seg["text"]
+
+
 def _frontmatter_review_groups(book):
     """Every front/back-matter page whose classification wasn't
     confident enough to trust unattended -- confidence "medium" or
@@ -1570,7 +1602,7 @@ def fix_state(session_id):
     staged_review = staged_review_raw or {}
     has_review = any(
         staged_review.get(key)
-        for key in ("accepted_ids", "possessive_resolutions", "accepted_color_ids", "accepted_font_ids", "accepted_name_ids", "frontmatter_labels", "extra_remove")
+        for key in ("accepted_ids", "possessive_resolutions", "accepted_color_ids", "accepted_font_ids", "accepted_name_ids", "garbled_edits", "frontmatter_labels", "extra_remove")
     )
     # Until the Review tab has saved anything, Fix splits at the safe
     # (pre-ticked) chapter boundaries on its own, which is something to do.
@@ -1799,6 +1831,7 @@ def book_review(session_id):
     staged_color_ids = set()
     staged_font_ids = set()
     staged_name_ids = set()
+    staged_garbled_edits = []
     staged_frontmatter_labels = {}
     staged_extra_remove = set()
     if staged is not None:
@@ -1810,6 +1843,7 @@ def book_review(session_id):
         staged_color_ids = set(staged.get("accepted_color_ids", []))
         staged_font_ids = set(staged.get("accepted_font_ids", []))
         staged_name_ids = set(staged.get("accepted_name_ids", []))
+        staged_garbled_edits = staged.get("garbled_edits", [])
         staged_frontmatter_labels = staged.get("frontmatter_labels", {})
         staged_extra_remove = set(staged.get("extra_remove", []))
 
@@ -1824,6 +1858,7 @@ def book_review(session_id):
             item["accepted"] = item["id"] in staged_font_ids
     for item in name_groups:
         item["accepted"] = item["id"] in staged_name_ids
+    _show_garbled_edits(garbled_items, staged_garbled_edits)
     for item in frontmatter_items:
         item["resolution"] = staged_frontmatter_labels.get(item["href"], "")
         item["remove"] = item["href"] in staged_extra_remove
@@ -1883,6 +1918,7 @@ def _save_review_in_background(session_dir: Path):
         "accepted_color_ids": sorted(set(form.getlist("color_accept"))),
         "accepted_font_ids": sorted(set(form.getlist("font_accept"))),
         "accepted_name_ids": sorted(set(form.getlist("name_accept"))),
+        "garbled_edits": _garbled_edits_from_form(form, _garbled_review_items(EPUBParser().load(_source_path(session_dir)))),
         "frontmatter_labels": frontmatter_labels,
         "extra_remove": extra_remove,
     }
@@ -1964,6 +2000,7 @@ def save_review(session_id):
         "accepted_color_ids": sorted(accepted_color_ids),
         "accepted_font_ids": sorted(accepted_font_ids),
         "accepted_name_ids": sorted(accepted_name_ids),
+        "garbled_edits": _garbled_edits_from_form(request.form, garbled_items),
         "frontmatter_labels": frontmatter_labels,
         "extra_remove": extra_remove,
     }
@@ -1981,6 +2018,7 @@ def save_review(session_id):
     for group in font_groups:
         for item in group["findings"]:
             item["accepted"] = item["id"] in accepted_font_ids
+    _show_garbled_edits(garbled_items, _garbled_edits_from_form(request.form, garbled_items))
     for item in name_groups:
         item["accepted"] = item["id"] in accepted_name_ids
     for item in frontmatter_items:
@@ -2359,6 +2397,7 @@ def _run_fix(session_dir: Path, filename: str, replace_requested: bool) -> dict:
         color_review_count = 0
         font_review_count = 0
         name_review_count = 0
+        garbled_edit_count = 0
         if staged_review is not None:
             possessive_resolutions = staged_review.get("possessive_resolutions", {})
             if possessive_resolutions:
@@ -2381,6 +2420,11 @@ def _run_fix(session_dir: Path, filename: str, replace_requested: bool) -> dict:
                 name_review_count = RecurringNameRepair(config.recurring_name_repair).apply_accepted(
                     book, accepted_name_ids
                 ).count
+
+            # Text the person corrected by hand in the Garbled Text boxes.
+            garbled_edits = staged_review.get("garbled_edits", [])
+            if garbled_edits:
+                garbled_edit_count = apply_garbled_edits(book, garbled_edits)
 
         # Fresh analysis, reflecting any staged metadata/split changes
         # applied above -- the repair modules below need to see the
@@ -2511,6 +2555,7 @@ def _run_fix(session_dir: Path, filename: str, replace_requested: bool) -> dict:
             "color_review_count": color_review_count,
             "font_review_count": font_review_count,
             "name_review_count": name_review_count,
+            "garbled_edit_count": garbled_edit_count,
             "module_summaries": module_summaries,
             "removed_items": removed_items,
             "pass_count": pass_num,

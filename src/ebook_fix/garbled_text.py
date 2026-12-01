@@ -28,16 +28,27 @@ Weak sign
 
 Headings, code and style blocks are skipped. Nothing here is counted as an
 issue, so the repair loop and the dirty check never see it.
+
+Editing (added 2026-12-01): the finder itself still changes nothing, but each
+finding also lists its paragraphs as editable segments, one per run of text
+(the plain text of the paragraph and the text inside each italic, bold or
+other inline tag). The Review tab lets a person correct the text of a
+segment; `apply_garbled_edits` writes the corrected text back into exactly
+that run of text, so the italics, bold and links around it stay as they are.
+An edit is found again by the original text of the paragraph, so one that no
+longer matches anything (the book changed, or it was already applied) is
+skipped, and applying the same edits twice changes nothing more.
 """
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass, field
 
 from ebook_fix.text_lines import hyphen_allowed
 
-__all__ = ["GarbledFinding", "find_garbled_text", "garbled_text_for"]
+__all__ = ["GarbledFinding", "find_garbled_text", "garbled_text_for", "apply_garbled_edits"]
 
 EXCERPT_LENGTH = 200
 
@@ -58,6 +69,7 @@ class GarbledFinding:
     label: str
     reasons: list = field(default_factory=list)
     text: str = ""
+    paras: list = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return {
@@ -65,7 +77,104 @@ class GarbledFinding:
             "label": self.label,
             "reasons": list(self.reasons),
             "text": self.text,
+            "paras": [
+                {"id": p["id"], "segments": [dict(seg) for seg in p["segments"]]}
+                for p in self.paras
+            ],
         }
+
+
+_TAG_NAMES = {
+    "i": "italic", "em": "italic", "cite": "italic", "b": "bold", "strong": "bold",
+    "u": "underline", "sup": "superscript", "sub": "subscript", "a": "link",
+    "span": "styled", "small": "small", "s": "struck", "strike": "struck",
+}
+
+
+def _collapse(raw: str) -> str:
+    return re.sub(r"\s+", " ", raw)
+
+
+def _text_slots(paragraph):
+    """[(element, "text" or "tail", owner)] for every run of text in the
+    paragraph that holds something other than white space. owner is the tag
+    the text sits in (the paragraph itself for plain text)."""
+    slots = []
+
+    def walk(el):
+        if el.text and el.text.strip():
+            slots.append((el, "text", el))
+        for child in el:
+            walk(child)
+            if child.tail and child.tail.strip():
+                slots.append((child, "tail", el))
+
+    walk(paragraph)
+    return slots
+
+
+def _raw(slot) -> str:
+    el, which, _owner = slot
+    return (el.text if which == "text" else el.tail) or ""
+
+
+def _segments(paragraph) -> list:
+    out = []
+    for slot in _text_slots(paragraph):
+        owner = slot[2]
+        tag = "" if owner is paragraph else _TAG_NAMES.get(_local(owner), _local(owner))
+        out.append({"text": _collapse(_raw(slot)), "tag": tag})
+    return out
+
+
+def apply_garbled_edits(book, edits) -> int:
+    """Write the corrected text a person chose on the Review tab. `edits` is a
+    list of {"orig": [segment text, ...], "new": [segment text, ...]}: the
+    paragraph whose runs of text read `orig` gets `new` in the runs that
+    differ, and nothing else about it changes. A paragraph whose new text is
+    all empty is removed. Returns the number of paragraphs changed."""
+    changed = 0
+    for edit in edits or []:
+        orig, new = edit.get("orig"), edit.get("new")
+        if not isinstance(orig, list) or not isinstance(new, list) or len(orig) != len(new) or not orig:
+            continue
+        if orig == new:
+            continue
+        done = False
+        for chapter in book.chapters:
+            document = getattr(chapter, "document", None)
+            if document is None or done:
+                continue
+            for el, _text in _paragraphs(document):
+                slots = _text_slots(el)
+                if [_collapse(_raw(s)) for s in slots] != orig:
+                    continue
+                if not any(t.strip() for t in new):
+                    parent = el.getparent()
+                    if parent is None:
+                        continue
+                    if el.tail and el.tail.strip():
+                        before = el.getprevious()
+                        if before is not None:
+                            before.tail = (before.tail or "") + el.tail
+                        else:
+                            parent.text = (parent.text or "") + el.tail
+                    parent.remove(el)
+                else:
+                    for slot, old, text in zip(slots, orig, new):
+                        if text == old:
+                            continue
+                        if slot[1] == "text":
+                            slot[0].text = text
+                        else:
+                            slot[0].tail = text
+                chapter.modified = True
+                changed += 1
+                done = True
+                break
+    if changed and hasattr(book, "mark_modified"):
+        book.mark_modified()
+    return changed
 
 
 # ---------------------------------------------------------------------
@@ -225,6 +334,7 @@ def find_garbled_text(book) -> list:
     """GarbledFinding for every stretch of text that looks like nonsense, in
     reading order. Nothing is changed."""
     counts = None
+    serial = [0]
     findings: list = []
     for chapter in book.chapters:
         document = getattr(chapter, "document", None)
@@ -284,8 +394,16 @@ def find_garbled_text(book) -> list:
             for r in group_reasons:
                 if r not in unique:
                     unique.append(r)
+            paras = []
+            for i in group_indexes:
+                segments = _segments(paragraphs[i][0])
+                if not segments:
+                    continue
+                key = hashlib.sha1("\x1f".join(seg["text"] for seg in segments).encode("utf-8")).hexdigest()[:8]
+                serial[0] += 1
+                paras.append({"id": f"{serial[0]}{key}", "segments": segments})
             findings.append(
-                GarbledFinding(href=chapter.href, label=label, reasons=unique, text=joined)
+                GarbledFinding(href=chapter.href, label=label, reasons=unique, text=joined, paras=paras)
             )
 
         for i, reasons in marks:

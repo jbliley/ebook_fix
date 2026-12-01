@@ -201,17 +201,28 @@
   {% else %}
   <p class="details-toggle">
     Text that looks damaged by a bad scan, such as stray quote marks, broken words or a chapter
-    that starts mid-word. These cannot be fixed automatically, so nothing here is changed by Fix
-    This Book. Use the page and excerpt to find each one in the book and correct it by hand.
+    that starts mid-word. The tool cannot work out the right text, so correct it in the boxes
+    below. Each box is one run of text; italic, bold and link text sits in its own labeled box,
+    so only the words change and the formatting stays. Leave a box as it is to change nothing,
+    or empty every box of a paragraph to delete it. Your corrections are saved as you type and
+    applied when you click Fix This Book.
   </p>
   <div class="review-group">
     {% for item in garbled_items %}
     <div class="review-item">
-      <div>
+      <div style="flex:1;">
         <span class="item-title">{% if item.label %}{{ item.label }} &mdash; {% endif %}{{ item.href }}</span>
-        <span class="confidence-tag confidence-needs-review">check by hand</span>
-        <div class="review-preview">&ldquo;{{ item.text }}&rdquo;</div>
+        <span class="confidence-tag confidence-needs-review">edit here</span>
         <div class="review-notes"><ul>{% for reason in item.reasons %}<li>{{ reason }}</li>{% endfor %}</ul></div>
+        {% for para in item.paras %}
+        <div style="margin-top:0.6rem;">
+          {% for seg in para.segments %}
+          {% if seg.tag %}<div style="font-size:0.75rem; color:#718096; margin-top:0.3rem;">{{ seg.tag }} text</div>{% endif %}
+          <textarea name="g_{{ para.id }}_{{ loop.index0 }}" rows="{{ [1, (seg.text|length // 80) + 1]|max }}"
+            style="width:100%; box-sizing:border-box; font-family:inherit;{% if seg.tag == 'italic' %} font-style:italic;{% elif seg.tag == 'bold' %} font-weight:bold;{% endif %}">{{ seg.value }}</textarea>
+          {% endfor %}
+        </div>
+        {% endfor %}
       </div>
     </div>
     {% endfor %}
@@ -335,6 +346,7 @@
 
     window.scheduleReviewSave = schedule;
     form.addEventListener("change", schedule);
+    form.addEventListener("input", function (e) { if (e.target.tagName === "TEXTAREA") schedule(); });
     form.addEventListener("submit", function (event) { event.preventDefault(); save(); });
     window.flushPendingSaves = function () { return pending ? save() : (inflight || Promise.resolve()); };
     window.addEventListener("pagehide", function () {
