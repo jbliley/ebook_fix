@@ -57,8 +57,38 @@ after . ? ! , or a dash or ellipsis and is followed by a space or the end of
 the paragraph (an opening quote follows a space or the start). A straight " is
 inserted at the very start. Text before the closing quote may still be missing
 words (chapter 12 of the same book lost "WHAT THE"); only the quote is added.
+
+Speech tag followed by speech with no quotes, cut by a paragraph break (added
+2026-11-30, 24 cases in "Die Trying"): `"Dead," he said. The old man died, what?`
+then a paragraph `She won it for me, really."`. A paragraph that opens with a
+quote, closes it before a short speech tag (a speech verb, at most 8 words)
+and carries on with text that has no quote marks, followed by quote-free
+paragraphs and then a paragraph whose only quote mark is a closing one at
+its very end, is one speech. The words after the tag must read as speech (a
+first or second person word such as I, we or you, or a present tense form
+such as it's or are). A paragraph that is only `"S," he said.` (comma before
+the closing quote) followed straight away by such a paragraph counts too. In a book that never writes speech across paragraphs
+the break is a mistake: the paragraphs are joined and the opening quote goes
+after the tag. A book that does write speech that way is left alone here.
+
+The after-tag rule also covers a paragraph with five or more quote marks
+(`"I refuse," Garber said. "He's involved," Webster said in reply. That's for
+sure."`) when the tag holds a speech verb.
+
+Single-character slips in a straight-quote book (added 2026-11-30), each in a
+paragraph with an odd number of quote marks that the edit makes balanced:
+- A single quote used as the opener: `"Drive north," he said, 'about a mile."`
+  gets `"`.
+- A lost comma and closing quote before a tag: `"It was her lunch break
+  McGrath said. "What the hell could I do?"` gets `,"` after "break".
+- A stray quote mark right after a speech tag and before the next opener:
+  `"It gets worse," McGrath said." "We therefore...` loses the one after
+  the tag. (A closer followed by a lowercase word is not touched: it may be
+  a tag the speech-verb list does not know.)
 """
 from __future__ import annotations
+
+import re
 
 from ebook_fix.config import OpeningQuoteConfig
 from ebook_fix.report import Report
@@ -262,6 +292,50 @@ def _dialogue_ok(text: str, index: int, previous: str) -> bool:
     return False
 
 
+_SPEECH_WORDS = re.compile(
+    r"\b(?:I|me|my|mine|we|us|our|ours|you|your|yours|let's)\b"
+    r"|\b(?:I|you|we|they|he|she|it|that|there|what|here|who|how)'(?:s|re|ll|d|ve|m)\b"
+    r"|\b(?:is|are|am|don't|doesn't|can't|won't|isn't|aren't|will)\b",
+    re.IGNORECASE,
+)
+
+
+def _reads_as_speech(text: str) -> bool:
+    """The words use the voice of speech (first or second person, present
+    tense) rather than third person past narration."""
+    return bool(_SPEECH_WORDS.search(text.replace("’", "'")))
+
+
+def _tag_run_tail(text: str, kind: str):
+    """For a paragraph shaped `"Speech," he said. More words with no quotes`,
+    the words after the tag; "" for a paragraph that ends with the tag itself
+    (after a comma); otherwise None."""
+    t = text.strip()
+    marks = "“”" if kind == "curly" else '"'
+    spots = [i for i, ch in enumerate(t) if ch in marks]
+    if len(spots) != 2 or spots[0] != 0:
+        return None
+    if kind == "curly" and t[spots[1]] != "”":
+        return None
+    close = spots[1]
+    if close < 2 or t[close - 1] not in _BEFORE_CLOSE or close + 1 >= len(t) or not t[close + 1].isspace():
+        return None
+    after = t[close + 1:].strip()
+    end = after.find(". ")
+    if end < 0:
+        # Just the tag, after a comma: the speech goes on in the next paragraph.
+        if t[close - 1] == "," and after.endswith(".") and len(after.split()) <= TAG_MAX_WORDS and _has_speech_verb(after):
+            return ""
+        return None
+    tag = after[:end]
+    if len(tag.split()) > TAG_MAX_WORDS or not _has_speech_verb(tag):
+        return None
+    rest = after[end + 2:].strip()
+    if not rest or not (rest[0].isupper() or rest[0].isdigit()):
+        return None
+    return rest
+
+
 def find_any_paragraph(book, kind: str, seen: set):
     """[(chapter, paragraph, why)] for every paragraph that closes a quotation
     it never opened, plus the quote-free paragraphs of the same speech between
@@ -278,6 +352,7 @@ def find_any_paragraph(book, kind: str, seen: set):
             continue
         previous = ""
         speech_open = False
+        tag_tail = None
         pending: list = []
         for p in _body_paragraphs(_root(doc)):
             text = _text(p).replace(_NBSP, " ").strip()
@@ -285,7 +360,7 @@ def find_any_paragraph(book, kind: str, seen: set):
                 continue
             mixed = kind == "curly" and '"' in text
             if mixed:
-                pending, speech_open, previous = [], False, text
+                pending, speech_open, tag_tail, previous = [], False, None, text
                 continue
             if _starts_with_opener(text, kind):
                 opener_starts += 1
@@ -293,11 +368,12 @@ def find_any_paragraph(book, kind: str, seen: set):
                     real += 1
                 pending = []
                 speech_open = _has_unclosed_opener(text, kind)
+                tag_tail = None if speech_open else _tag_run_tail(text, kind)
             elif not _quote_marks(text, kind):
-                if speech_open and len(pending) < MAX_CHAIN and text[0].isupper():
+                if (speech_open or tag_tail) and len(pending) < MAX_CHAIN and text[0].isupper():
                     pending.append(p)
                 else:
-                    pending, speech_open = [], False
+                    pending, speech_open, tag_tail = [], False, None
             else:
                 first = _first_quote(text, kind)
                 mid_break = bool(previous) and not _ends_sentence(previous)
@@ -311,10 +387,16 @@ def find_any_paragraph(book, kind: str, seen: set):
                         found.extend((chapter, q, "continued") for q in pending)
                         found.append((chapter, p, "continued"))
                         lost += 1
+                    elif (tag_tail is not None and first[0] == len(text) - 1
+                          and sum(text.count(c) for c in ("“”" if kind == "curly" else '"')) == 1
+                          and _reads_as_speech(" ".join([tag_tail] + [_text(q) for q in pending] + [text]))):
+                        found.extend((chapter, q, "tag_joined") for q in pending)
+                        found.append((chapter, p, "tag_joined"))
                     elif _dialogue_ok(text, first[0], previous):
                         found.append((chapter, p, "dialogue"))
                 pending = []
                 speech_open = _has_unclosed_opener(text, kind)
+                tag_tail = None
             previous = text
     if not opener_starts or len(found) > MAX_SHARE * opener_starts:
         return []
@@ -326,6 +408,8 @@ def find_any_paragraph(book, kind: str, seen: set):
                 continue
             why = "joined"
         elif why == "joined" and _previous_paragraph(p) is None:
+            continue
+        elif why == "tag_joined" and (real_speech or _previous_paragraph(p) is None):
             continue
         result.append((chapter, p, why))
     return result
@@ -357,17 +441,62 @@ def find_missing_quotes(book):
 TAG_MAX_WORDS = 8
 
 
+_SPEECH_VERBS = frozenset(
+    "said says say asked asks replied replies answered answers called shouted yelled cried whispered "
+    "muttered murmured added continued explained told agreed snapped growled announced declared "
+    "demanded suggested repeated warned remarked observed insisted admitted sighed breathed "
+    "responded persisted".split()
+)
+
+
+def _has_speech_verb(words: str) -> bool:
+    return any(w.strip(",.;:!?\"'").lower() in _SPEECH_VERBS for w in words.split())
+
+
+def _is_opener_at(s: str, pos: int) -> bool:
+    before = s[pos - 1] if pos else " "
+    after = s[pos + 1] if pos + 1 < len(s) else " "
+    return (pos == 0 or before.isspace() or before in "(—–-") and not after.isspace()
+
+
+def _is_closer_at(s: str, pos: int) -> bool:
+    before = s[pos - 1] if pos else " "
+    after = s[pos + 1] if pos + 1 < len(s) else " "
+    return bool(pos) and not before.isspace() and (after.isspace() or after in ",.;:?!)—–-…")
+
+
+def _balanced(s: str) -> bool:
+    """Straight quote marks alternate opener, closer and each one reads as
+    the kind it is (an opener at a start or after a space, a closer after
+    a word or mark and before a space)."""
+    spots = [i for i, ch in enumerate(s) if ch == '"']
+    if not spots or len(spots) % 2:
+        return False
+    return all(_is_opener_at(s, p) if k % 2 == 0 else _is_closer_at(s, p) for k, p in enumerate(spots))
+
+
 def _after_tag_offset(text: str, kind: str):
     """Where the lost second opening quote belongs in a paragraph shaped like
-    `"Speech," he said. More speech."`, or None."""
+    `"Speech," he said. More speech."`, or None. Straight-quote paragraphs with
+    5, 7 ... marks also qualify when everything up to the last mark pairs up
+    and the tag holds a speech verb."""
     t = text.replace(_NBSP, " ")
     marks = "“”" if kind == "curly" else '"'
     spots = [i for i, ch in enumerate(t) if ch in marks]
-    if len(spots) != 3 or spots[0] != 0 or spots[2] != len(t.rstrip()) - 1:
+    count = len(spots)
+    if count < 3 or count % 2 == 0 or spots[0] != 0 or spots[-1] != len(t.rstrip()) - 1:
         return None
+    if count > 3:
+        if kind != "straight":
+            return None
+        head = t[:spots[-1]]
+        if any(not (_is_opener_at(t, p) if k % 2 == 0 else _is_closer_at(t, p)) for k, p in enumerate(spots[:-1])):
+            return None
+        if head.count('"') != count - 1:
+            return None
     if kind == "curly" and not (t[spots[0]] == "“" and t[spots[1]] == "”" and t[spots[2]] == "”"):
         return None
-    first, last = spots[1], spots[2]
+    first, last = spots[-2], spots[-1]
     if first < 2 or t[first - 1] not in _BEFORE_CLOSE or first + 1 >= len(t) or not t[first + 1].isspace():
         return None
     if t[last - 1] not in ".?!…,":
@@ -378,6 +507,8 @@ def _after_tag_offset(text: str, kind: str):
         return None
     tag = gap[:end].split()
     if not tag or len(tag) > TAG_MAX_WORDS:
+        return None
+    if count > 3 and not _has_speech_verb(gap[:end]):
         return None
     start = first + 1 + end + 2
     while start < last and t[start].isspace():
@@ -436,12 +567,112 @@ def find_after_tag(book, virtual=()):
     return found
 
 
+_ELISIONS = frozenset({"em", "cause", "til", "till", "bout", "round", "nother", "kay", "cept", "tis", "twas", "n", "d", "s"})
+_TAG_START = re.compile(
+    r"^(?P<speech>.+?)\s+(?:he|she|they|[A-Z][A-Za-z'’-]+|the [a-z]+)\s+(?P<verb>"
+    + "|".join(sorted(_SPEECH_VERBS))
+    + r")\b(?P<rest>[^\"]*)$"
+)
+
+
+def _slip_edit(text: str):
+    """One single-character slip in a paragraph with an odd number of straight
+    quote marks: (kind, offset, characters to remove, text to insert), or None.
+    Only an edit that leaves the quote marks pairing up perfectly counts, and
+    only when it is the one edit of its kind that does."""
+    t = text.replace(_NBSP, " ")
+    lead = len(t) - len(t.lstrip())
+    s = t.strip()
+    spots = [i for i, ch in enumerate(s) if ch == '"']
+    count = len(spots)
+    if count < 3 or count % 2 == 0:
+        return None
+    # A single quote used where a double quote belongs, after a speech tag.
+    singles = []
+    for i, ch in enumerate(s):
+        if ch != "'" or i < 2 or s[i - 1] != " " or s[i - 2] not in ",." or i + 1 >= len(s):
+            continue
+        word = re.match(r"[A-Za-z]+", s[i + 1:])
+        if word and word.group(0).lower() not in _ELISIONS:
+            singles.append(i)
+    if len(singles) == 1:
+        i = singles[0]
+        closes_later = any(ch == "'" and (j + 1 >= len(s) or not s[j + 1].isalnum()) for j, ch in enumerate(s) if j > i)
+        if not closes_later and _balanced(s[:i] + '"' + s[i + 1:]):
+            return "single", lead + i, 1, '"'
+    # A lost comma and closing quote before the tag: "It was late McGrath said. "No."
+    if count == 3 and spots[0] == 0 and spots[2] == len(s) - 1 and spots[1] > 3:
+        mid = spots[1]
+        if s[mid - 1] == " " and s[mid - 2] == "." and s[mid - 3].isalpha() or s[mid - 3:mid - 1] == "..":
+            seg = s[1:mid].rstrip()
+            m = _TAG_START.match(seg)
+            if m and len(m.group("rest").split()) <= 4:
+                speech = m.group("speech")
+                if speech[-1].isalnum() and len(speech.split()) >= 2:
+                    offset = 1 + m.end("speech")
+                    if _balanced(s[:offset] + ',"' + s[offset:]):
+                        return "comma", lead + offset, 0, ',"'
+    # A stray quote mark whose removal leaves everything paired.
+    strays = []
+    for j in range(1, count - 1):
+        pos = spots[j]
+        before, after = s[pos - 1], s[pos + 1] if pos + 1 < len(s) else ""
+        if after != " " or not _balanced(s[:pos] + s[pos + 1:]):
+            continue
+        if before == "." and spots[j + 1] == pos + 2:
+            tag = s[spots[j - 1] + 1:pos].strip()
+            if len(tag.split()) <= TAG_MAX_WORDS and _has_speech_verb(tag):
+                strays.append(pos)
+    if len(strays) == 1:
+        return "stray", lead + strays[0], 1, ""
+    return None
+
+
+def find_slips(book):
+    """[(chapter, paragraph, kind, offset, remove, insert)] for each paragraph
+    with one of the single-character quote slips, in a straight-quote book."""
+    style = _book_style(book)
+    if style is None or style[0] != "straight":
+        return []
+    found = []
+    for chapter in book.chapters:
+        doc = chapter.document
+        if doc is None:
+            continue
+        for p in _body_paragraphs(_root(doc)):
+            edit = _slip_edit(_text(p))
+            if edit is not None:
+                found.append((chapter, p) + edit)
+    return found
+
+
+def _edit_at(p, offset: int, remove: int, insert: str) -> bool:
+    position = 0
+    for el, which in _slots(p):
+        piece = (el.text if which == "text" else el.tail) or ""
+        end = position + len(piece)
+        if position <= offset and offset + remove <= end and (remove or offset < end):
+            cut = offset - position
+            new = piece[:cut] + insert + piece[cut + remove:]
+            if which == "text":
+                el.text = new
+            else:
+                el.tail = new
+            return True
+        position = end
+    return False
+
+
 _REASONS = {
     "chapter": "Chapter opens without its opening quote",
     "continued": "Paragraph continues a speech without its opening quote",
     "dialogue": "Paragraph closes a quotation it never opened",
     "joined": "Speech cut by a line break",
+    "tag_joined": "Speech after a speech tag cut by a line break",
     "after_tag": "Speech after a speech tag lost its opening quote",
+    "single": "Single quote used instead of a double quote",
+    "comma": "Comma and closing quote lost before a speech tag",
+    "stray": "Stray quote mark",
 }
 
 
@@ -483,7 +714,7 @@ class OpeningQuoteRepair:
             snippet = _text(p).strip()[:40]
             action = (
                 "will be joined onto the paragraph before it"
-                if why == "joined"
+                if why in ("joined", "tag_joined")
                 else f"{mark} will be added at the start of it"
             )
             report.add(chapter.href, _REASONS[why], f"{snippet}: {action}")
@@ -491,6 +722,11 @@ class OpeningQuoteRepair:
         for chapter, p, mark, _offset in find_after_tag(book, virtual):
             report.add(chapter.href, _REASONS["after_tag"],
                        f"{mark} will be added after the speech tag in: {_text(p).strip()[:40]}")
+        for chapter, p, kind, _offset, _remove, _insert in find_slips(book):
+            action = {"single": "the single quote becomes a double quote",
+                      "comma": "a comma and closing quote will be added before the tag",
+                      "stray": "the stray quote mark will be removed"}[kind]
+            report.add(chapter.href, _REASONS[kind], f"{_text(p).strip()[:40]}: {action}")
         return report
 
     def repair(self, book, analysis=None) -> Report:
@@ -499,7 +735,7 @@ class OpeningQuoteRepair:
             return report
         found = find_missing_quotes(book)
         for chapter, p, mark, why in found:
-            if why == "joined":
+            if why in ("joined", "tag_joined"):
                 first = _previous_paragraph(p)
                 before = "".join(_text(first).split()) + "".join(_text(p).split())
                 tail = _text(p).strip()[:40]
@@ -528,6 +764,16 @@ class OpeningQuoteRepair:
             chapter.modified = True
             report.add(chapter.href, "Opening quote restored",
                        f"Added the missing {mark} after the speech tag in: {_text(p).strip()[:40]}")
-        if (found or tagged) and hasattr(book, "mark_modified"):
+        slips = find_slips(book)
+        for chapter, p, kind, offset, remove, insert in slips:
+            before = _text(p)
+            if not _edit_at(p, offset, remove, insert):
+                continue
+            expected = before[:offset] + insert + before[offset + remove:]
+            if "".join(_text(p).split()) != "".join(expected.split()):
+                raise RuntimeError("Opening Quotes changed more than the one quote slip")
+            chapter.modified = True
+            report.add(chapter.href, _REASONS[kind], f"Fixed: {_text(p).strip()[:40]}")
+        if (found or tagged or slips) and hasattr(book, "mark_modified"):
             book.mark_modified()
         return report
