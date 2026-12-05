@@ -59,7 +59,14 @@ from ebook_fix.models import ManifestItem
 from ebook_fix.report import Report
 from ebook_fix.toc_generate import build_toc_entries, build_nav_bytes, build_ncx_document
 from ebook_fix.toc_corroborated import build_corroborated_title_entries
-from ebook_fix.toc_supplement import is_sparse_toc, merge_original_entries, retarget_contents_links
+from ebook_fix.toc_supplement import (
+    add_missing_contents_links,
+    contents_page_at_back,
+    is_sparse_toc,
+    merge_original_entries,
+    missing_numbered_chapters,
+    retarget_contents_links,
+)
 
 OPF_NS = "http://www.idpf.org/2007/opf"
 NCX_NS_URI = "http://www.daisy.org/z3986/2005/ncx/"
@@ -87,23 +94,42 @@ class TocGenerationRepair:
         placeholder = self._is_placeholder_toc(book, analysis)
         location = book.package_path or "content.opf"
         confirmed = self._confirmed_count(analysis)
+        boundaries = self._boundaries(analysis)
         original = getattr(book, "original_toc_count", -1)
         if placeholder and original > self._PLACEHOLDER_TOC_MAX_ENTRIES:
-            if self._ncx_needs_generating(book, placeholder, confirmed):
-                report.add(
-                    location,
-                    "Table of contents lists only a few of the chapters",
-                    f"The book's own table of contents has {original} entries but "
-                    f"{confirmed} chapters were found. It will be rebuilt from the detected "
-                    "chapters and Parts, keeping the original entries that have no match "
-                    "(Acknowledgements, for example).",
-                )
-        elif self._ncx_needs_generating(book, placeholder, confirmed):
+            if self._ncx_needs_generating(book, placeholder, confirmed, boundaries):
+                missing = self._missing_chapters(book, analysis)
+                if missing:
+                    report.add(
+                        location,
+                        "Table of contents is missing chapters",
+                        f"The book's own table of contents has {original} entries but "
+                        f"does not list {self._names(missing)}. It will be rebuilt from the "
+                        "detected chapters, keeping the original entries that have no match.",
+                    )
+                else:
+                    report.add(
+                        location,
+                        "Table of contents lists only a few of the chapters",
+                        f"The book's own table of contents has {original} entries but "
+                        f"{confirmed} chapters were found. It will be rebuilt from the detected "
+                        "chapters and Parts, keeping the original entries that have no match "
+                        "(Acknowledgements, for example).",
+                    )
+        elif self._ncx_needs_generating(book, placeholder, confirmed, boundaries):
             report.add(
                 location,
                 "No table of contents at all",
                 "This book has no NCX and no EPUB3 nav document with any TOC entries. "
                 "A toc.ncx will be generated from the book's detected chapter structure.",
+            )
+        if self._contents_move_wanted(book, analysis):
+            page = contents_page_at_back(book, analysis)
+            report.add(
+                page.href,
+                "Contents page is at the end of the book",
+                "The book's own contents page comes after the last chapter. It will be "
+                "moved to the front of the book, before the first chapter.",
             )
         if self._needs_nav(book):
             report.add(
@@ -122,6 +148,8 @@ class TocGenerationRepair:
         report = Report(self.name)
         if self.config is not None and not getattr(self.config, "enabled", True):
             return report
+        if self._contents_move_wanted(book, analysis):
+            self._move_contents_page(book, analysis, report)
         if not self._eligible(book, analysis):
             return report
 
@@ -145,14 +173,15 @@ class TocGenerationRepair:
 
         confirmed = max(self._confirmed_count(analysis), len(entries) if entries is alt else 0)
         rebuilt = False
-        if self._ncx_needs_generating(book, placeholder, confirmed):
+        boundaries = self._boundaries(analysis)
+        if self._ncx_needs_generating(book, placeholder, confirmed, boundaries):
             self._add_ncx(book, entries, report)
             rebuilt = True
 
         if self._needs_nav(book):
             self._add_nav(book, entries, report)
             rebuilt = True
-        elif placeholder and self._nav_needs_regenerating(book, confirmed):
+        elif placeholder and self._nav_needs_regenerating(book, confirmed, boundaries):
             self._regenerate_nav(book, entries, report)
             rebuilt = True
 
@@ -166,8 +195,62 @@ class TocGenerationRepair:
                     f"Pointed {fixed} link(s) on the book's own contents page at the "
                     "places the rebuilt table of contents uses.",
                 )
+            left_out = {b.href for b in self._missing_chapters(book, analysis)}
+            added = add_missing_contents_links(book, entries, left_out) if left_out else 0
+            if added:
+                book.mark_modified()
+                report.add(
+                    book.package_path or "content.opf",
+                    "Contents page lines added",
+                    f"Added {added} missing line(s) to the book's own contents page so it "
+                    "lists the same chapters as the rebuilt table of contents.",
+                )
 
         return report
+
+    # -----------------------------------------------------
+    # Contents page left at the end of the book
+    # -----------------------------------------------------
+
+    def _contents_move_wanted(self, book, analysis):
+        if self.config is not None and not getattr(self.config, "move_contents_to_front", True):
+            return False
+        return contents_page_at_back(book, analysis) is not None
+
+    def _move_contents_page(self, book, analysis, report):
+        """Put the book's own contents page in the spine straight before the
+        first page of the story. Only the reading order changes: the file,
+        its links and the OPF guide's reference to it stay as they are."""
+        page = contents_page_at_back(book, analysis)
+        if page is None:
+            return
+        by_href = {c.href: c for c in book.chapters}
+        matter = analysis.frontmatter
+        first_main = next((m.href for m in matter.chapters if m.zone == "main"), None)
+        target = by_href.get(first_main)
+        if target is None or target.id not in book.spine or page.id not in book.spine:
+            return
+        opf = getattr(book, "opf_document", None)
+        spine_el = opf.find(f"{{{OPF_NS}}}spine") if opf is not None else None
+        if spine_el is None:
+            return
+        refs = {r.get("idref"): r for r in spine_el.findall(f"{{{OPF_NS}}}itemref")}
+        if page.id not in refs or target.id not in refs:
+            return
+        book.spine.remove(page.id)
+        book.spine.insert(book.spine.index(target.id), page.id)
+        spine_el.remove(refs[page.id])
+        refs[target.id].addprevious(refs[page.id])
+        book.chapters.remove(page)
+        book.chapters.insert(book.chapters.index(target), page)
+        book.opf_modified = True
+        book.mark_modified()
+        report.add(
+            page.href,
+            "Contents page moved to the front",
+            f"The book's own contents page {page.href!r} came after the last chapter. It now sits "
+            f"before {target.href!r}, the first page of the story.",
+        )
 
     # -----------------------------------------------------
     # Eligibility
@@ -212,7 +295,12 @@ class TocGenerationRepair:
             # (just the Parts of a forty-chapter novel, say).
             summary = getattr(analysis, "chapters", None) if analysis is not None else None
             confirmed = len(summary.confirmed_boundaries or []) if summary is not None else 0
-            return is_sparse_toc(original, confirmed)
+            if is_sparse_toc(original, confirmed):
+                return True
+            # Or when it leaves out a few numbered chapters (a dedication
+            # sharing a page with Chapter One, so the book's own list
+            # starts at Two).
+            return bool(self._missing_chapters(book, analysis))
         summary = getattr(analysis, "chapters", None) if analysis is not None else None
         if summary is not None and len(summary.confirmed_boundaries or []) >= self._PLACEHOLDER_TOC_MIN_CHAPTERS:
             return True
@@ -238,13 +326,28 @@ class TocGenerationRepair:
         return book.version.startswith("3") and book.nav_item is None
 
     @staticmethod
+    def _boundaries(analysis):
+        summary = getattr(analysis, "chapters", None) if analysis is not None else None
+        return list(summary.confirmed_boundaries or []) if summary is not None else []
+
+    def _missing_chapters(self, book, analysis):
+        """Confirmed numbered chapters the book's own TOC leaves out (a small,
+        clear gap only; see toc_supplement.missing_numbered_chapters)."""
+        return missing_numbered_chapters(book.toc or [], self._boundaries(analysis))
+
+    @staticmethod
+    def _names(boundaries):
+        names = [(getattr(b, "text", "") or "").strip() or f"chapter {getattr(b, 'number', '?')}" for b in boundaries]
+        return ", ".join(names[:4]) + (" and more" if len(names) > 4 else "")
+
+    @staticmethod
     def _confirmed_count(analysis):
         summary = getattr(analysis, "chapters", None) if analysis is not None else None
         if summary is None:
             return 0
         return len(summary.confirmed_boundaries or [])
 
-    def _ncx_needs_generating(self, book, placeholder=False, confirmed=0):
+    def _ncx_needs_generating(self, book, placeholder=False, confirmed=0, boundaries=None):
         # Not just "book.ncx_document is None" -- a book can ship an
         # NCX *file* that parses fine but whose navMap has no
         # navPoints in it at all (an empty shell some conversion tool
@@ -271,7 +374,26 @@ class TocGenerationRepair:
         # example the ones a Review-tab split adds), so compare against
         # the detected chapter count. A generated TOC always has at
         # least that many entries, so this stays idempotent.
-        return count < max(confirmed, self._PLACEHOLDER_TOC_MAX_ENTRIES + 1)
+        if count < max(confirmed, self._PLACEHOLDER_TOC_MAX_ENTRIES + 1):
+            return True
+        # A TOC with extra entries (Acknowledgements) can reach the chapter
+        # count and still leave a chapter out: check the targets too.
+        targets = {
+            (c.get("src") or "").partition("#")[0]
+            for c in nav_map.iter(f"{{{NCX_NS_URI}}}content")
+        }
+        return any(not self._file_listed(b.href, targets) for b in self._unlisted_candidates(book, boundaries))
+
+    def _unlisted_candidates(self, book, boundaries):
+        """Boundaries worth checking against the NCX or nav targets: only when
+        the book's own TOC had a small gap of numbered chapters."""
+        missing = missing_numbered_chapters(book.toc or [], boundaries or [])
+        return missing
+
+    @staticmethod
+    def _file_listed(href, targets):
+        name = PurePosixPath(href).name
+        return any(PurePosixPath(t).name == name for t in targets)
 
     def _nav_bytes(self, book, item):
         base = PurePosixPath(book.package_path).parent
@@ -283,13 +405,16 @@ class TocGenerationRepair:
             return etree.tostring(chapter.document)
         return b""
 
-    def _nav_needs_regenerating(self, book, confirmed):
+    def _nav_needs_regenerating(self, book, confirmed, boundaries=None):
         item = book.nav_item
         if item is None:
             return False
         data = self._nav_bytes(book, item)
         links = data.count(b"<a ") + data.count(b"<a>")
-        return links < max(confirmed, self._PLACEHOLDER_TOC_MAX_ENTRIES + 1)
+        if links < max(confirmed, self._PLACEHOLDER_TOC_MAX_ENTRIES + 1):
+            return True
+        missing = self._unlisted_candidates(book, boundaries)
+        return any(PurePosixPath(b.href).name.encode() not in data for b in missing)
 
     def _regenerate_nav(self, book, entries, report):
         item = book.nav_item

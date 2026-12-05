@@ -53,6 +53,7 @@ import re
 
 from ebook_fix.extra_partial import (
     find_ad_lines,
+    find_converter_credit,
     find_ad_pictures,
     ad_picture_page_reason,
     pictures,
@@ -91,6 +92,7 @@ CATEGORY_SWITCHES = (
     ("remove_publisher_pages", "publisher page", "publisher pages"),
     ("remove_ad_lines", "ad line on a page", "ad lines on pages"),
     ("remove_ad_pictures", "ad picture", "ad pictures"),
+    ("remove_converter_credits", "converter credit", "converter credits"),
 )
 SWITCH_NAMES = {switch for switch, _one, _many in CATEGORY_SWITCHES}
 
@@ -236,7 +238,7 @@ class ExtraContentRemoval:
         return self.config is None or getattr(self.config, "enabled", True)
 
     def _switch(self, attr: str) -> bool:
-        default = attr == "remove_advertisements"
+        default = attr in ("remove_advertisements", "remove_converter_credits")
         return bool(getattr(self.config, attr, default)) if self.config is not None else default
 
     def _needed_rank(self) -> int:
@@ -383,6 +385,13 @@ class ExtraContentRemoval:
                 found.append({
                     "href": href, "label": "ad line", "switch": "remove_ad_lines", "kind": "ad line",
                     "confidence": "high", "words": len(text.split()),
+                    "first_words": text[:70] + ("..." if len(text) > 70 else ""),
+                    "reason": reason, "by_hand": False, "partial": True, "element": el,
+                })
+            for el, text, reason in find_converter_credit(chapter.document):
+                found.append({
+                    "href": href, "label": "converter credit", "switch": "remove_converter_credits",
+                    "kind": "converter credit", "confidence": "high", "words": len(text.split()),
                     "first_words": text[:70] + ("..." if len(text) > 70 else ""),
                     "reason": reason, "by_hand": False, "partial": True, "element": el,
                 })

@@ -137,6 +137,44 @@ def ad_line_reason(text: str) -> str:
     return ""
 
 
+# A credit the program that made the file leaves at the very end: "This file
+# was created with BookDesigner program", then an address, a date and the
+# parser's name on their own lines. The opening line is the evidence; the
+# lines under it only count when they are short and last on the page.
+_CREDIT_OPENER = re.compile(
+    r"^this (?:e-?book|file|book|document|epub) (?:was|has been) "
+    r"(?:created|generated|made|produced|converted|compiled|formatted) (?:with|by|using|in)\b",
+    re.IGNORECASE,
+)
+CREDIT_TAIL_BLOCKS = 8
+CREDIT_MAX_OPENER_WORDS = 12
+CREDIT_MAX_LINE_WORDS = 20
+
+
+def find_converter_credit(document) -> list:
+    """[(element, text, reason)] for a converter credit at the end of the
+    page: a block that opens "This file was created with ..." together with
+    every block under it, when there are at most CREDIT_TAIL_BLOCKS of them
+    and each is short. Nothing is reported when the opening line is not
+    among the last blocks, or a long block (real text) follows it."""
+    blocks = leaf_blocks(document)
+    tail = blocks[-CREDIT_TAIL_BLOCKS:]
+    for i, el in enumerate(tail):
+        text = _text(el)
+        words = len(text.split())
+        if (words > CREDIT_MAX_OPENER_WORDS or not _CREDIT_OPENER.match(text) or _NOT_AN_AD.search(text)
+                or any(ch in text for ch in ',"\u201c\u201d')):
+            continue
+        # Empty blocks (page-break markers, spacers) are not part of the
+        # credit and stay.
+        rest = [r for r in tail[i + 1:] if _text(r)]
+        if any(len(_text(r).split()) > CREDIT_MAX_LINE_WORDS for r in rest):
+            return []
+        reason = "a credit left by the program that made the file, at the end of the page"
+        return [(b, _text(b), reason) for b in [el] + rest]
+    return []
+
+
 def find_ad_lines(document) -> list:
     """[(element, text, reason)] for ad lines among the last blocks of the
     page. The page's role (copyright page, last chapter ...) is the

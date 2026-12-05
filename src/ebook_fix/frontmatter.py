@@ -351,6 +351,7 @@ _COPYRIGHT_WORDS = ("all rights reserved", "copyright", "isbn", "library of cong
                     "printed in the united states")
 _FICTION_WORDS = ("work of fiction", "resemblance to actual", "coincidental")
 _PUBLISHER_WORDS = ("published by", "imprint of", "division of")
+_DEDICATION_MAX_WORDS = 150
 _DEDICATION_WORD_RE = re.compile(r"\bdedicat(e|ed|ion)\b", re.IGNORECASE)
 _DEDICATION_OPENER_RE = re.compile(r"^\s*(for|to)\s+\S", re.IGNORECASE)
 # A short line opening with an em/en dash or plain hyphen -- the
@@ -539,7 +540,10 @@ def _label_from_text(text, word_count, metadata=None):
     if any(k in low for k in _PUBLISHER_WORDS) and _PUBLISHER_PHRASE_RE.search(text):
         return MatterLabel.PUBLISHER, "medium"
 
-    if "dedicat" in low and _DEDICATION_WORD_RE.search(text):
+    if "dedicat" in low and word_count <= _DEDICATION_MAX_WORDS and _DEDICATION_WORD_RE.search(text):
+        # A dedication page is a few lines. A long page that merely contains
+        # the word, or a dedication line followed by Chapter One (The Enemy,
+        # converted from MOBI), is story text, not a dedication.
         return MatterLabel.DEDICATION, "high"
 
     stripped = text.strip()

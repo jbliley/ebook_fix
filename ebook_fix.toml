@@ -183,8 +183,17 @@ fix_missing_anchors = true
 # structure: a toc.ncx always, plus a nav.xhtml too if the book is
 # EPUB3 and doesn't have one yet. A book with even a sparse or broken
 # existing TOC is left alone -- this only ever fires when there's
-# genuinely nothing there to begin with.
+# genuinely nothing there to begin with. The one exception is a book
+# whose own table of contents is only missing a few numbered chapters
+# (the dedication shares a page with Chapter One, so the list starts at
+# Two): that table is rebuilt from the detected chapters, and the book's
+# own contents page gets the missing lines too.
 enabled = true
+
+# A contents page that sits after the last chapter (conversions from
+# MOBI often leave it there) is moved to the front of the book, before the
+# first chapter. Only the reading order changes.
+move_contents_to_front = true
 
 # ---------------------------------------------------------------------
 # Image Repair

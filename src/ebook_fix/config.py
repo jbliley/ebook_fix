@@ -105,6 +105,9 @@ class TocCleanupConfig:
 @dataclass(slots=True)
 class TocGenerationConfig:
     enabled: bool = True
+    # A contents page left after the last chapter (a conversion from MOBI
+    # often does this) is moved to the front of the book.
+    move_contents_to_front: bool = True
 
 
 @dataclass(slots=True)
@@ -153,6 +156,10 @@ class ExtraContentRemovalConfig:
     # bottom of a copyright page or the last chapter, and ad pictures.
     remove_ad_lines: bool = False
     remove_ad_pictures: bool = False
+    # A credit left by the program that made the file at the very end of the
+    # last chapter ("This file was created with BookDesigner program",
+    # followed by an address, a date and the parser's name).
+    remove_converter_credits: bool = True
     # Pages (file names) a person ticked "remove this page" for on the
     # Review tab. Set by the GUI for one Fix run; not a config file option.
     remove_pages: list = field(default_factory=list)
@@ -966,8 +973,17 @@ fix_missing_anchors = true
 # structure: a toc.ncx always, plus a nav.xhtml too if the book is
 # EPUB3 and doesn't have one yet. A book with even a sparse or broken
 # existing TOC is left alone -- this only ever fires when there's
-# genuinely nothing there to begin with.
+# genuinely nothing there to begin with. The one exception is a book
+# whose own table of contents is only missing a few numbered chapters
+# (the dedication shares a page with Chapter One, so the list starts at
+# Two): that table is rebuilt from the detected chapters, and the book's
+# own contents page gets the missing lines too.
 enabled = true
+
+# A contents page that sits after the last chapter (conversions from
+# MOBI often leave it there) is moved to the front of the book, before the
+# first chapter. Only the reading order changes.
+move_contents_to_front = true
 
 # ---------------------------------------------------------------------
 # Image Repair
@@ -1112,6 +1128,11 @@ remove_ad_lines = false
 # only has a web address as its description is NOT treated as an ad (those
 # are often the book's own illustrations).
 remove_ad_pictures = false
+
+# A credit left by the program that made the file, at the very end of the
+# last chapter ("This file was created with BookDesigner program" and the
+# address, date and parser name under it). Only those lines are removed.
+remove_converter_credits = true
 
 # ---------------------------------------------------------------------
 # Ellipsis Normalizer
