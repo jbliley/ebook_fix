@@ -427,6 +427,9 @@ class TitleCleanupConfig:
     # series, when the book has no series set yet. Needs an explicit
     # marker (#, Book, Vol) so ordinary parentheses are left alone.
     read_embedded_series: bool = True
+    # Cut the HTML in the book summary down to paragraphs, line breaks,
+    # bold and italic.
+    simplify_summary_html: bool = True
 
 
 @dataclass(slots=True)
@@ -1630,6 +1633,11 @@ sync_calibre_db = false
 # Title Cleanup
 # ---------------------------------------------------------------------
 [title_cleanup]
+
+# Cut the HTML in the book summary down to paragraphs, line breaks, bold
+# and italic (p, br, b/strong, i/em). Other tags are removed and their
+# text is kept.
+simplify_summary_html = true
 
 # Drop the author (and any series number) from a title that is really a
 # leftover filename, like "Kadrey, Richard - 01 Sandman Slim - Sandman

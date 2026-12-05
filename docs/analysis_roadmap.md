@@ -4374,3 +4374,9 @@ Checks: the repaired Enemy file run through `repair`: NCX and nav list ONE to TW
 Requested by Jacob to cut clutter. Each kind of review item is now a box like the ones on the Overview tab (`templates/review.html`). A category with items has a red dot, a red title, a count, and opens on click (closed to start). A category with none is a grey line that does not open. The choices, saving and Select All buttons are unchanged. A book with nothing at all to review still shows the single "Nothing here needs review" line.
 
 Checks: Review page opened in headless Chromium for 12 sample books with no script errors; box counts matched which categories had items.
+
+### Added: book summary HTML cut down to simple tags (2026-12-05)
+
+Requested by Jacob. Fix This Book now keeps only `p`, `br`, `b`/`strong` and `i`/`em` in the summary (`metadata/description_html.py`, run by Title Cleanup). Other tags are removed and their text kept; block tags such as `div` become paragraphs; attributes are dropped. A summary with no HTML is unchanged. New switch `simplify_summary_html` in `[title_cleanup]`, on by default.
+
+Checks: a made-up messy summary through the cleaner, then repair and a second repair on a sample book with that summary written into it.

@@ -30,8 +30,11 @@ TitleCleanupConfig), none needing a Calibre sidecar as a second source:
    text or the title started with it; see author_first_last(). The
    file-as sort name keeps the comma form, and is added if missing.
 
-Runs right before Metadata Sync, and works only on dc:title and
-dc:creator, so it is independent of every chapter-text module.
+A fifth switch, simplify_summary_html, cuts the HTML in the summary
+down to p, br, b/strong and i/em (see metadata/description_html.py).
+
+Runs right before Metadata Sync, and works only on dc:title,
+dc:creator and dc:description, so it is independent of every chapter-text module.
 """
 from __future__ import annotations
 
@@ -42,6 +45,7 @@ from ebook_fix.series_names import tidy_for_book
 from ebook_fix.config import TitleCleanupConfig
 from ebook_fix.report import Report
 from metadata.core_fields import write_core_field
+from metadata.description_html import simplify_description
 from metadata.title_cleanup import suggest_from_filename_title
 
 OPF_NS = "http://www.idpf.org/2007/opf"
@@ -72,6 +76,9 @@ class TitleCleanupRepair:
             return report
 
         meta = getattr(book, "metadata", None)
+        if self.config.simplify_summary_html and meta is not None:
+            self._simplify_summary(book, getattr(meta, "description", "") or "", write, report)
+
         title = getattr(meta, "title", "") if meta is not None else ""
         author = getattr(meta, "creator", "") if meta is not None else ""
         if not title and not author:
@@ -124,6 +131,19 @@ class TitleCleanupRepair:
         return report
 
     # -----------------------------------------------------
+
+    def _simplify_summary(self, book, summary, write, report):
+        cleaned = simplify_description(summary)
+        if cleaned == summary:
+            return
+        if write and not write_core_field(book, "description", cleaned):
+            return
+        verb = "" if write else " will be"
+        report.add(
+            "content.opf",
+            f"Extra HTML{verb} removed from the summary",
+            "Only paragraphs, line breaks, bold and italic are kept",
+        )
 
     def _creator_elements(self, book):
         opf = getattr(book, "opf_document", None)

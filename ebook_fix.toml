@@ -767,6 +767,11 @@ sync_calibre_db = true
 # ---------------------------------------------------------------------
 [title_cleanup]
 
+# Cut the HTML in the book summary down to paragraphs, line breaks, bold
+# and italic (p, br, b/strong, i/em). Other tags are removed and their
+# text is kept.
+simplify_summary_html = true
+
 # Drop the author (and any series number) from a title that is really a
 # leftover filename, like "Kadrey, Richard - 01 Sandman Slim - Sandman
 # Slim", which becomes "Sandman Slim". Only done when the first or last

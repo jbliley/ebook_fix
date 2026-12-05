@@ -126,7 +126,7 @@ PLAIN_NAMES = {
     "page_title_repair": "Replace placeholder page titles such as Unknown",
     "quote_style_repair": "Make straight quotes curly in books that use curly quotes",
     "whitespace_repair": "Clean up spacing",
-    "title_cleanup": "Clean up the title and author name",
+    "title_cleanup": "Clean up the title, author name and summary",
     "metadata_repair": "Sync metadata with Calibre",
     "identifier_repair": "Standardize identifiers",
     "author_initials": "Fix author initials",
