@@ -4368,3 +4368,9 @@ Reported by Jacob on The Enemy (Lee Child, a MOBI conversion that had already be
 Not changed: the dedication is still on the same page as Chapter ONE (a page break after the dedication line keeps them on separate screens); the book has no TWENTY-TWO heading at all (the old contents list skips it too), so there is nothing to add.
 
 Checks: the repaired Enemy file run through `repair`: NCX and nav list ONE to TWENTY-FIVE (24 entries), the contents page is third in the reading order with a ONE line first and chapter links, the last chapter ends at "...where someone else told me to be", and a second run changes nothing.
+
+### Changed: Review tab uses collapsible category boxes (2026-12-05)
+
+Requested by Jacob to cut clutter. Each kind of review item is now a box like the ones on the Overview tab (`templates/review.html`). A category with items has a red dot, a red title, a count, and opens on click (closed to start). A category with none is a grey line that does not open. The choices, saving and Select All buttons are unchanged. A book with nothing at all to review still shows the single "Nothing here needs review" line.
+
+Checks: Review page opened in headless Chromium for 12 sample books with no script errors; box counts matched which categories had items.

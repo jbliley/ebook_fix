@@ -1,5 +1,23 @@
 {% extends "base.html" %}
 {% block content %}
+<style>
+  .ov-box { border: 1px solid #ddd; border-radius: 10px; margin-bottom: 0.6rem; background: #fff; }
+  .ov-box.red { border-color: #feb2b2; }
+  details.ov-box > summary, div.ov-box.empty { padding: 0.8rem 1.1rem; display: flex; align-items: center; gap: 0.7rem; list-style: none; }
+  details.ov-box > summary { cursor: pointer; }
+  details.ov-box > summary::-webkit-details-marker { display: none; }
+  details.ov-box > summary::before, div.ov-box.empty::before { content: "\25B8"; color: #888; font-size: 0.9rem; transition: transform 0.1s; }
+  div.ov-box.empty::before { visibility: hidden; }
+  details.ov-box[open] > summary::before { transform: rotate(90deg); }
+  .ov-dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: #cbd5e0; flex-shrink: 0; }
+  .ov-box.red .ov-dot { background: #e53e3e; }
+  .ov-box-title { font-weight: 600; flex: 1; }
+  .ov-box-summary { font-size: 0.85rem; color: #666; }
+  .ov-box.red .ov-box-summary { color: #c53030; font-weight: 600; }
+  .ov-box.red .ov-box-title { color: #c53030; }
+  div.ov-box.empty .ov-box-title { color: #777; }
+  .ov-box-body { padding: 0 1.2rem 1rem 2.3rem; }
+</style>
 <p class="details-toggle">
   Anything flagged ambiguous enough to need a person's own judgment shows up here, grouped by
   kind below &mdash; not just chapter splits.
@@ -15,10 +33,15 @@
 {% else %}
 <form method="post" id="review-form" action="{{ url_for('save_review', session_id=session_id) }}">
 
-  <h2>Chapter-Start Boundaries</h2>
-  {% if not has_candidates %}
-  <p class="empty-state">No chapter-start boundaries were detected in this book, or every file already has a TOC and chapter markers that line up &mdash; nothing here needs review.</p>
-  {% else %}
+  {% if has_candidates %}
+  {% set n = groups|sum(attribute='candidates', start=[])|length %}
+  <details class="ov-box red" data-box="Chapter-Start Boundaries">
+  <summary>
+    <span class="ov-dot"></span>
+    <span class="ov-box-title">Chapter-Start Boundaries</span>
+    <span class="ov-box-summary">{{ n }} to review</span>
+  </summary>
+  <div class="ov-box-body">
   <p class="details-toggle">
     Grouped by the file each one is in. A file needs at least two accepted boundaries to
     actually split it &mdash; one alone is normally just the top of its own file, with nothing
@@ -60,12 +83,25 @@
     {% endfor %}
   </div>
   {% endfor %}
+  </div>
+  </details>
+  {% else %}
+  <div class="ov-box empty">
+    <span class="ov-dot"></span>
+    <span class="ov-box-title">Chapter-Start Boundaries</span>
+    <span class="ov-box-summary">Nothing to review</span>
+  </div>
   {% endif %}
 
-  <h2>Possessive Candidates</h2>
-  {% if not has_possessive_candidates %}
-  <p class="empty-state">No ambiguous "word s" candidates found &mdash; nothing here needs review.</p>
-  {% else %}
+  {% if has_possessive_candidates %}
+  {% set n = possessive_groups|sum(attribute='candidates', start=[])|length %}
+  <details class="ov-box red" data-box="Possessive Candidates">
+  <summary>
+    <span class="ov-dot"></span>
+    <span class="ov-box-title">Possessive Candidates</span>
+    <span class="ov-box-summary">{{ n }} to review</span>
+  </summary>
+  <div class="ov-box-body">
   <p class="details-toggle">
     A bare "word s" (a dropped apostrophe glyph, left as a plain space) could mean a possessive
     (&ldquo;dog's&rdquo;) or a plural that lost its space (&ldquo;dogs&rdquo;) &mdash; only a
@@ -95,12 +131,25 @@
     {% endfor %}
   </div>
   {% endfor %}
+  </div>
+  </details>
+  {% else %}
+  <div class="ov-box empty">
+    <span class="ov-dot"></span>
+    <span class="ov-box-title">Possessive Candidates</span>
+    <span class="ov-box-summary">Nothing to review</span>
+  </div>
   {% endif %}
 
-  <h2>Possible Decorative Color</h2>
-  {% if not has_color_findings %}
-  <p class="empty-state">No hardcoded text color is being kept for review &mdash; nothing here needs a decision.</p>
-  {% else %}
+  {% if has_color_findings %}
+  {% set n = color_groups|sum(attribute='findings', start=[])|length %}
+  <details class="ov-box red" data-box="Possible Decorative Color">
+  <summary>
+    <span class="ov-dot"></span>
+    <span class="ov-box-title">Possible Decorative Color</span>
+    <span class="ov-box-summary">{{ n }} to review</span>
+  </summary>
+  <div class="ov-box-body">
   <p class="details-toggle">
     Color Strip now removes hardcoded text color so your reader's own light or dark theme decides.
     It keeps only a very small colored section (a few words or lines), a color set together with a
@@ -128,12 +177,25 @@
     {% endfor %}
   </div>
   {% endfor %}
+  </div>
+  </details>
+  {% else %}
+  <div class="ov-box empty">
+    <span class="ov-dot"></span>
+    <span class="ov-box-title">Possible Decorative Color</span>
+    <span class="ov-box-summary">Nothing to review</span>
+  </div>
   {% endif %}
 
-  <h2>Possible Decorative Font</h2>
-  {% if not has_font_findings %}
-  <p class="empty-state">No embedded font outside the confirmed body text &mdash; nothing here needs review.</p>
-  {% else %}
+  {% if has_font_findings %}
+  {% set n = font_groups|sum(attribute='findings', start=[])|length %}
+  <details class="ov-box red" data-box="Possible Decorative Font">
+  <summary>
+    <span class="ov-dot"></span>
+    <span class="ov-box-title">Possible Decorative Font</span>
+    <span class="ov-box-summary">{{ n }} to review</span>
+  </summary>
+  <div class="ov-box-body">
   <p class="details-toggle">
     An embedded font the standard Font Strip repair leaves alone because it doesn't look like
     body text &mdash; a heading face, a pull-quote, a chapter-opener display font. Check a row to
@@ -163,12 +225,25 @@
     {% endfor %}
   </div>
   {% endfor %}
+  </div>
+  </details>
+  {% else %}
+  <div class="ov-box empty">
+    <span class="ov-dot"></span>
+    <span class="ov-box-title">Possible Decorative Font</span>
+    <span class="ov-box-summary">Nothing to review</span>
+  </div>
   {% endif %}
 
-  <h2>Possible Misspelled Names</h2>
-  {% if not has_name_candidates %}
-  <p class="empty-state">No name looks misspelled in a way the automatic repair would not already handle &mdash; nothing here needs review.</p>
-  {% else %}
+  {% if has_name_candidates %}
+  {% set n = name_groups|length %}
+  <details class="ov-box red" data-box="Possible Misspelled Names">
+  <summary>
+    <span class="ov-dot"></span>
+    <span class="ov-box-title">Possible Misspelled Names</span>
+    <span class="ov-box-summary">{{ n }} to review</span>
+  </summary>
+  <div class="ov-box-body">
   <p class="details-toggle">
     A word that looks like a name this book spells another way far more often, but where the
     repair was not sure enough to change it on its own. Check a row to change every capitalized
@@ -193,12 +268,25 @@
     </div>
     {% endfor %}
   </div>
+  </div>
+  </details>
+  {% else %}
+  <div class="ov-box empty">
+    <span class="ov-dot"></span>
+    <span class="ov-box-title">Possible Misspelled Names</span>
+    <span class="ov-box-summary">Nothing to review</span>
+  </div>
   {% endif %}
 
-  <h2>Possible Garbled Text</h2>
-  {% if not has_garbled_items %}
-  <p class="empty-state">No text looks like scan nonsense &mdash; nothing here needs review.</p>
-  {% else %}
+  {% if has_garbled_items %}
+  {% set n = garbled_items|length %}
+  <details class="ov-box red" data-box="Possible Garbled Text">
+  <summary>
+    <span class="ov-dot"></span>
+    <span class="ov-box-title">Possible Garbled Text</span>
+    <span class="ov-box-summary">{{ n }} to review</span>
+  </summary>
+  <div class="ov-box-body">
   <p class="details-toggle">
     Text that looks damaged by a bad scan, such as stray quote marks, broken words or a chapter
     that starts mid-word. The tool cannot work out the right text, so correct it in the boxes
@@ -227,12 +315,25 @@
     </div>
     {% endfor %}
   </div>
+  </div>
+  </details>
+  {% else %}
+  <div class="ov-box empty">
+    <span class="ov-dot"></span>
+    <span class="ov-box-title">Possible Garbled Text</span>
+    <span class="ov-box-summary">Nothing to review</span>
+  </div>
   {% endif %}
 
-  <h2>Front/Back Matter</h2>
-  {% if not has_frontmatter_items %}
-  <p class="empty-state">No front/back-matter page needed a second look &mdash; either none was detected, or every page found was labeled with high confidence already.</p>
-  {% else %}
+  {% if has_frontmatter_items %}
+  {% set n = frontmatter_items|length %}
+  <details class="ov-box red" data-box="Front/Back Matter">
+  <summary>
+    <span class="ov-dot"></span>
+    <span class="ov-box-title">Front/Back Matter</span>
+    <span class="ov-box-summary">{{ n }} to review</span>
+  </summary>
+  <div class="ov-box-body">
   <p class="details-toggle">
     Every page the tool placed before the first confirmed chapter or after the last one, where
     it wasn't confident enough in its own guess to trust unattended. Pick the correct label to
@@ -274,6 +375,14 @@
     </div>
   </div>
   {% endfor %}
+  </div>
+  </details>
+  {% else %}
+  <div class="ov-box empty">
+    <span class="ov-dot"></span>
+    <span class="ov-box-title">Front/Back Matter</span>
+    <span class="ov-box-summary">Nothing to review</span>
+  </div>
   {% endif %}
 
 </form>
