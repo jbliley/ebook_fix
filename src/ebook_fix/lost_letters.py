@@ -1,0 +1,72 @@
+"""
+ebook_fix.lost_letters
+
+Finds an "l" lost before a final "s", leaving a space behind: "hil s" for
+"hills", "wal s" for "walls". Found in BrokenSentences.
+
+One record per page of the pieces that qualify, kept by the analysis store.
+A piece qualifies only when it ends in "l", is at least three letters, is
+not a word on its own, and becomes a word in the English word list with
+"ls" in place of the final "l". Whether the book is English, and whether the
+piece is really a name, is decided by the repair, which sees the whole book.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from ebook_fix.text_lines import hyphen_slots
+from ebook_fix.wordlist import is_word
+
+# Not after an apostrophe, period, ampersand or hyphen, and the "s" must
+# stand alone ("s'il", "s-shaped" and "so" are not matches).
+LOST_L = re.compile(r"(?<![\w'’.&-])([A-Za-z][a-z]+l) s(?![\w'’-])")
+
+
+def repaired_word(piece: str):
+    """The word `piece` + " s" should be, or None if it should be left."""
+    if len(piece) < 3 or is_word(piece):
+        return None
+    word = piece + "ls"
+    return word if is_word(word) else None
+
+
+@dataclass
+class PageLostLetters:
+    href: str = ""
+    loaded: bool = True
+    pieces: tuple = ()          # lowercase pieces found on the page
+
+
+@dataclass
+class BookLostLetters:
+    chapters: list = field(default_factory=list)
+
+
+def analyze_lost_letters_page(href, document) -> PageLostLetters:
+    if document is None:
+        return PageLostLetters(href=href, loaded=False)
+    pieces = []
+    for _owner, _kind, text in hyphen_slots(document):
+        if " s" not in text:
+            continue
+        for match in LOST_L.finditer(text):
+            if repaired_word(match.group(1)):
+                pieces.append(match.group(1).lower())
+    return PageLostLetters(href=href, pieces=tuple(pieces))
+
+
+def analyze_book_lost_letters(book, cache=None) -> BookLostLetters:
+    from ebook_fix.finding_cache import analyze_pages
+
+    return analyze_pages(book, "lost_letters", analyze_lost_letters_page, BookLostLetters(), cache=cache)
+
+
+def lost_letters_for(book, analysis=None) -> list:
+    """The page records for `book` as it is now, in the order of
+    `book.chapters`."""
+    store = getattr(analysis, "store", None)
+    if store is not None:
+        return store.findings("lost_letters", book).chapters
+    return analyze_book_lost_letters(book).chapters

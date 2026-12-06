@@ -55,7 +55,7 @@ BOXES = [
         ],
         "modules": [
             "gutenberg_repair", "running_title_repair", "linebreak_repair", "paragraph_repair",
-            "div_paragraph_repair", "blockquote_paragraph_repair", "scene_break_repair", "scene_opener_repair", "scene_marker_repair", "hyphen_leftover_repair", "recurring_name_repair", "glued_word_repair", "ellipsis_repair", "apostrophe_repair", "quote_style_repair", "opening_quote_repair", "page_title_repair", "whitespace_repair",
+            "div_paragraph_repair", "blockquote_paragraph_repair", "scene_break_repair", "scene_opener_repair", "scene_marker_repair", "lost_letter_repair", "hyphen_leftover_repair", "recurring_name_repair", "glued_word_repair", "ellipsis_repair", "apostrophe_repair", "quote_style_repair", "opening_quote_repair", "page_title_repair", "whitespace_repair",
         ],
     },
     {
@@ -110,6 +110,7 @@ PLAIN_NAMES = {
     "line_height_repair": "Remove a tight fixed line height so your reader's spacing applies",
     "stylesheet_dedupe_repair": "Share one stylesheet instead of a copy in every page",
     "junk_file_repair": "Remove leftover junk files and duplicate pictures",
+    "lost_letter_repair": "Put back a lost letter (\"hil s\" to \"hills\")",
     "hyphen_leftover_repair": "Join words split by a leftover hyphen",
     "recurring_name_repair": "Fix names a bad scan spelled wrongly in a few places",
     "glued_word_repair": "Put the space back in words a bad scan ran together",

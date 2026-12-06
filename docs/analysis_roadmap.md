@@ -4380,3 +4380,11 @@ Checks: Review page opened in headless Chromium for 12 sample books with no scri
 Requested by Jacob. Fix This Book now keeps only `p`, `br`, `b`/`strong` and `i`/`em` in the summary (`metadata/description_html.py`, run by Title Cleanup). Other tags are removed and their text kept; block tags such as `div` become paragraphs; attributes are dropped. A summary with no HTML is unchanged. New switch `simplify_summary_html` in `[title_cleanup]`, on by default.
 
 Checks: a made-up messy summary through the cleaner, then repair and a second repair on a sample book with that summary written into it.
+
+### Added: Lost Letter Repair and an English word list (2026-12-05)
+
+Requested by Jacob to raise confidence with a word list. `data/words_en.txt.gz` is SCOWL up to level 70, American and British (about 115,000 words, 320 KB, notice beside it), read once on first use by `wordlist.py`. `lost_letters.py` records, per page, pieces like "hil" in "hil s" that end in "l", are not words, and become a word with the lost "l" restored. `modules/lost_letter_repair.py` fixes them in English books ("the" 100 times or more), leaving names (mid-sentence capital 3 or more times), headings and text split across tags alone. Switch: `lost_letter_repair`, on by default.
+
+Checks: made-up cases including ones that must not change; all example EPUBs through the module alone (only BrokenSentences changes, 65 fixes, nothing but spaces and "l" differ, second run finds nothing). "pol s" (2) and "bil s" (1) are left because "pol" and "bil" are in the word list.
+
+Open: the same books also lose an "l" in other places ("al owed", "smal  holes", "col iding"), not yet surveyed.

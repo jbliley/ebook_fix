@@ -39,6 +39,7 @@ opening_quote_repair = true
 contents_page_expand = true
 stylesheet_dedupe_repair = true
 junk_file_repair = true
+lost_letter_repair = true
 hyphen_leftover_repair = true
 recurring_name_repair = true
 glued_word_repair = true
@@ -341,6 +342,16 @@ remove_duplicate_images = true
 # declared cover's width and height (a leftover copy of the cover saved in
 # another format, so not an exact copy). Nothing else unused is touched.
 remove_unused_cover_copy = true
+
+# ---------------------------------------------------------------------
+# Lost Letter Repair
+# ---------------------------------------------------------------------
+[lost_letter_repair]
+
+# No options: turn this module on or off in the [modules] list above.
+# Puts back an "l" a bad scan or conversion lost before a final "s"
+# ("hil s" to "hills"). It only acts when the first piece is not a word on
+# its own and the repaired word is in the English word list.
 
 # ---------------------------------------------------------------------
 # Mid-Word Hyphen Repair

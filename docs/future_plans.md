@@ -66,9 +66,9 @@ module can simply read them.
   Should be pattern-based, not tied to one converter: a heading that is
   not part of the confirmed chapter sequence and reads like an ordinary
   sentence gets turned back into a paragraph.
-- **Doubled letters lost.** Corruption like "walls" becoming "wal s"
-  (seen in `BrokenSentences.epub`). It needs a word list to tell it from
-  a real word plus "s", and the project has no word list yet.
+- **Doubled letters lost elsewhere.** "wal s" is now repaired (Lost Letter
+  Repair). Other places ("al owed", "col iding") are not surveyed yet; the
+  word list makes that possible.
 - **Wrong media types in the manifest.** A declared type that does not
   match what the file really is.
 - **Wrong encoding declarations.** A declared encoding that does not

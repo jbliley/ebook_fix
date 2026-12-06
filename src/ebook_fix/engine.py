@@ -79,6 +79,7 @@ from ebook_fix.modules.page_title_repair import PageTitleRepair
 from ebook_fix.modules.stylesheet_dedupe_repair import EmbeddedStylesheetRepair
 from ebook_fix.modules.junk_file_repair import JunkFileRepair
 from ebook_fix.modules.hyphen_leftover_repair import HyphenLeftoverRepair
+from ebook_fix.modules.lost_letter_repair import LostLetterRepair
 from ebook_fix.modules.recurring_name_repair import RecurringNameRepair
 from ebook_fix.modules.glued_word_repair import GluedWordRepair
 from ebook_fix.modules.paragraph_spacing_repair import ParagraphSpacingRepair
@@ -135,6 +136,7 @@ FIXED_LAYOUT_RISKY_MODULE_TYPES = (
     ExtraPageBreakRepair,
     RunningTitleRepair,
     EmbeddedStylesheetRepair,
+    LostLetterRepair,
     HyphenLeftoverRepair,
     RecurringNameRepair,
     GluedWordRepair,
@@ -401,6 +403,10 @@ class Engine:
         # chapter text, so it runs on fixed-layout books too.
         if getattr(self.config, "junk_file_repair", None) and getattr(self.config.junk_file_repair, "enabled", True):
             modules.append(JunkFileRepair(self.config.junk_file_repair))
+        # Puts back a lost "l" ("hil s" to "hills"). It goes before the
+        # other word repairs so they count the repaired words.
+        if getattr(self.config, "lost_letter_repair", None) and getattr(self.config.lost_letter_repair, "enabled", True):
+            modules.append(LostLetterRepair(self.config.lost_letter_repair))
         # Joins a leftover line-break hyphen inside a word. It only acts on
         # what the whole book backs up, so it goes before the other
         # text-level repairs and after anything that reshapes paragraphs.

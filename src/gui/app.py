@@ -123,6 +123,7 @@ from ebook_fix.modules.page_title_repair import PageTitleRepair
 from ebook_fix.modules.stylesheet_dedupe_repair import EmbeddedStylesheetRepair
 from ebook_fix.modules.junk_file_repair import JunkFileRepair
 from ebook_fix.modules.hyphen_leftover_repair import HyphenLeftoverRepair
+from ebook_fix.modules.lost_letter_repair import LostLetterRepair
 from ebook_fix.modules.recurring_name_repair import RecurringNameRepair
 from ebook_fix.modules.glued_word_repair import GluedWordRepair
 from ebook_fix.modules.paragraph_spacing_repair import ParagraphSpacingRepair
@@ -207,6 +208,7 @@ _REPAIR_MODULES = [
     ("font_repair", "Font Strip"),
     ("stylesheet_dedupe_repair", "Embedded Stylesheet Consolidation"),
     ("junk_file_repair", "Junk File Removal"),
+    ("lost_letter_repair", "Lost Letter Repair"),
     ("hyphen_leftover_repair", "Mid-Word Hyphen Repair"),
     ("recurring_name_repair", "Recurring Name Repair"),
     ("glued_word_repair", "Glued Word Repair"),
@@ -266,6 +268,7 @@ _REPAIR_MODULE_CLASSES = {
     "font_repair": FontStripRepair,
     "stylesheet_dedupe_repair": EmbeddedStylesheetRepair,
     "junk_file_repair": JunkFileRepair,
+    "lost_letter_repair": LostLetterRepair,
     "hyphen_leftover_repair": HyphenLeftoverRepair,
     "recurring_name_repair": RecurringNameRepair,
     "glued_word_repair": GluedWordRepair,

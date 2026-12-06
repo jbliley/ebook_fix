@@ -312,6 +312,11 @@ class JunkFileConfig:
 
 
 @dataclass(slots=True)
+class LostLetterConfig:
+    enabled: bool = True
+
+
+@dataclass(slots=True)
 class HyphenLeftoverConfig:
     enabled: bool = True
 
@@ -565,6 +570,7 @@ class Config:
     contents_page_expand: ContentsPageConfig = field(default_factory=ContentsPageConfig)
     stylesheet_dedupe_repair: StylesheetDedupeConfig = field(default_factory=StylesheetDedupeConfig)
     junk_file_repair: JunkFileConfig = field(default_factory=JunkFileConfig)
+    lost_letter_repair: LostLetterConfig = field(default_factory=LostLetterConfig)
     hyphen_leftover_repair: HyphenLeftoverConfig = field(default_factory=HyphenLeftoverConfig)
     recurring_name_repair: RecurringNameConfig = field(default_factory=RecurringNameConfig)
     glued_word_repair: GluedWordConfig = field(default_factory=GluedWordConfig)
@@ -649,6 +655,7 @@ def load_config(path: str | Path | None = None) -> Config:
     _apply_module_toggle(config.opening_quote_repair, modules, "opening_quote_repair")
     _apply_module_toggle(config.stylesheet_dedupe_repair, modules, "stylesheet_dedupe_repair")
     _apply_module_toggle(config.junk_file_repair, modules, "junk_file_repair")
+    _apply_module_toggle(config.lost_letter_repair, modules, "lost_letter_repair")
     _apply_module_toggle(config.hyphen_leftover_repair, modules, "hyphen_leftover_repair")
     _apply_module_toggle(config.recurring_name_repair, modules, "recurring_name_repair")
     _apply_module_toggle(config.glued_word_repair, modules, "glued_word_repair")
@@ -698,6 +705,7 @@ def load_config(path: str | Path | None = None) -> Config:
     _apply_section(config.opening_quote_repair, "opening_quote_repair", data.get("opening_quote_repair", {}))
     _apply_section(config.stylesheet_dedupe_repair, "stylesheet_dedupe_repair", data.get("stylesheet_dedupe_repair", {}))
     _apply_section(config.junk_file_repair, "junk_file_repair", data.get("junk_file_repair", {}))
+    _apply_section(config.lost_letter_repair, "lost_letter_repair", data.get("lost_letter_repair", {}))
     _apply_section(config.hyphen_leftover_repair, "hyphen_leftover_repair", data.get("hyphen_leftover_repair", {}))
     _apply_section(config.recurring_name_repair, "recurring_name_repair", data.get("recurring_name_repair", {}))
     _apply_section(config.glued_word_repair, "glued_word_repair", data.get("glued_word_repair", {}))
@@ -829,6 +837,7 @@ opening_quote_repair = true
 contents_page_expand = true
 stylesheet_dedupe_repair = true
 junk_file_repair = true
+lost_letter_repair = true
 hyphen_leftover_repair = true
 recurring_name_repair = true
 glued_word_repair = true
@@ -1192,6 +1201,16 @@ remove_duplicate_images = true
 # declared cover's width and height (a leftover copy of the cover saved in
 # another format, so not an exact copy). Nothing else unused is touched.
 remove_unused_cover_copy = true
+
+# ---------------------------------------------------------------------
+# Lost Letter Repair
+# ---------------------------------------------------------------------
+[lost_letter_repair]
+
+# No options: turn this module on or off in the [modules] list above.
+# Puts back an "l" a bad scan or conversion lost before a final "s"
+# ("hil s" to "hills"). It only acts when the first piece is not a word on
+# its own and the repaired word is in the English word list.
 
 # ---------------------------------------------------------------------
 # Mid-Word Hyphen Repair

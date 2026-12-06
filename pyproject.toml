@@ -25,6 +25,7 @@ where = ["src"]
 include = ["ebook_fix*", "gui*", "metadata*"]
 
 [tool.setuptools.package-data]
+ebook_fix = ["data/*"]
 gui = ["templates/*.html"]
 metadata = ["schemes/*.json"]
 "ebook_fix.fb2" = ["genres.json"]
