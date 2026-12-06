@@ -4388,3 +4388,11 @@ Requested by Jacob to raise confidence with a word list. `data/words_en.txt.gz` 
 Checks: made-up cases including ones that must not change; all example EPUBs through the module alone (only BrokenSentences changes, 65 fixes, nothing but spaces and "l" differ, second run finds nothing). "pol s" (2) and "bil s" (1) are left because "pol" and "bil" are in the word list.
 
 Open: the same books also lose an "l" in other places ("al owed", "smal  holes", "col iding"), not yet surveyed.
+
+### Changed: Lost Letter Repair handles a badly damaged book (2026-12-05)
+
+Requested by Jacob. BrokenSentences has no "ll" at all: every one became "l " ("fol owed", "smal  smile", "I'l  be"). A book counts as damaged when it has at least 1,000 words, at most 0.2% of them hold "ll" and at least 20 non-words would become words with an "l" put back. In such a book `lost_letters.damaged_fix` repairs: a piece followed by two or more spaces, "'l" contractions, a piece joined to the lowercase letters after it, a stray space before punctuation, and a non-word followed by one space. Other books keep the narrow "word s" rule.
+
+Checks: made-up cases; all example EPUBs through the module (only BrokenSentences is damaged or changed; only spaces and "l" differ); full repair twice, 2,087 "ll" present afterwards and unchanged by the second run.
+
+Left alone: names not in the word list ("Lowel", "Mackal") and a few dozen cases with a single space and nothing to prove them ("al right").

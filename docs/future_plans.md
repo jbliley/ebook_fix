@@ -66,9 +66,8 @@ module can simply read them.
   Should be pattern-based, not tied to one converter: a heading that is
   not part of the confirmed chapter sequence and reads like an ordinary
   sentence gets turned back into a paragraph.
-- **Doubled letters lost elsewhere.** "wal s" is now repaired (Lost Letter
-  Repair). Other places ("al owed", "col iding") are not surveyed yet; the
-  word list makes that possible.
+- **Names that lost a letter.** In a damaged book Lost Letter Repair cannot
+  prove a name ("Lowel" for "Lowell"), because it is not in the word list.
 - **Wrong media types in the manifest.** A declared type that does not
   match what the file really is.
 - **Wrong encoding declarations.** A declared encoding that does not

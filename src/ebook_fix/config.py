@@ -1210,7 +1210,8 @@ remove_unused_cover_copy = true
 # No options: turn this module on or off in the [modules] list above.
 # Puts back an "l" a bad scan or conversion lost before a final "s"
 # ("hil s" to "hills"). It only acts when the first piece is not a word on
-# its own and the repaired word is in the English word list.
+# its own and the repaired word is in the English word list. A book where
+# every "ll" was turned into "l " is repaired throughout.
 
 # ---------------------------------------------------------------------
 # Mid-Word Hyphen Repair
