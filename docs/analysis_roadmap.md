@@ -4396,3 +4396,7 @@ Requested by Jacob. BrokenSentences has no "ll" at all: every one became "l " ("
 Checks: made-up cases; all example EPUBs through the module (only BrokenSentences is damaged or changed; only spaces and "l" differ); full repair twice, 2,087 "ll" present afterwards and unchanged by the second run.
 
 Left alone: names not in the word list ("Lowel", "Mackal") and a few dozen cases with a single space and nothing to prove them ("al right").
+
+### Changed: Lost Letter Repair made safer for damaged books (2026-12-05)
+
+Jacob asked whether it could break correct words. Test: every "ll" in 20 healthy example books was turned into "l ", repaired, and compared with the original. The first damaged-book rules left over 2,000 new faults. Removed the rule for a non-word followed by one space, and added guards for capitalized pieces, dialect ("li'l") and French "il". With the final rules, of 106,342 damaged places 97,749 were restored, 8,593 were left damaged and about 24 new faults appeared (mostly the names "Cal" and "Del", "pil . . .", French, and spacing before an ellipsis). No healthy book was flagged as damaged. This replaces the "non-word followed by one space" rule described above.

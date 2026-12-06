@@ -44,8 +44,11 @@ MIN_EVIDENCE = 20
 # more space (the "l" ended the word), then either letters or punctuation.
 SPLIT = re.compile(
     r"(?<![\w'\u2019])([A-Za-z]+(?:['\u2019][A-Za-z]*)?l)(?<!\.l)(\s+)"
-    r"(?=([a-z]*)([.,;:!?\u201d)])?)"
+    r"(?=([a-z]*)([.,;:!?\u201d)\-\u2014])?)"
 )
+
+
+CONTRACTED = frozenset("i you we he she it they that there who what".split())
 
 
 def damaged_fix(match):
@@ -53,21 +56,29 @@ def damaged_fix(match):
     for one SPLIT match in a damaged book, or None to leave it."""
     piece, space, rest, mark = match.group(1), match.group(2), match.group(3), match.group(4)
     longer = piece + "l"
+    if piece.lower() == "il" and not match.group(3):
+        return None  # French "il"
     if piece[-2:] in ("'l", "\u2019l"):
         # "I'l" is only ever "I'll" cut short.
+        # "li'l" and "bar'l" are dialect, not a lost letter.
+        if piece[:-2].lower() not in CONTRACTED and not piece[0].isupper():
+            return None
+        if mark and not rest:
+            return longer
         return longer + (space[1:] if len(space) > 1 else space)
+    # A capitalized piece may be a name ("Cal as", "Del !").
+    name = piece[0].isupper()
     if len(space) > 1:
         # The "l" ended the word and the book's own space is still there.
         return (longer + space[1:]) if is_word(longer) else None
     if rest:
         # The "l" was inside the word. "a" and "I" can stand alone.
-        if rest not in ("a", "i") and is_word(longer + rest):
+        if rest not in ("a", "i") and is_word(longer + rest) and not (
+            name and len(rest) > 1 and is_word(rest)
+        ):
             return longer
-    elif mark and is_word(longer):
+    elif mark and is_word(longer) and not name:
         return longer
-    # A single space before another word: only if the piece is no word.
-    if not is_word(piece) and is_word(longer) and not (rest and is_word(rest)):
-        return longer + space
     return None
 
 
